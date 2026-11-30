@@ -161,7 +161,7 @@ func TestInitSigner(t *testing.T) {
 	}
 }
 
-// Choosing to seed doesn't start a download: that needs its own yes
+// Choosing to seed doesn't start a download: that needs its own yes (the default; the seed job asks again)
 func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 	_, c := initProject(t, initSample)
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 1, false))
@@ -179,7 +179,8 @@ func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 
 	_, c = initProject(t, initSample)
 	host, port, _ = net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 1, false))
-	p = &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "y", "seed", "y", "y"}}
+	// Enter at "Run the seed now?": the seed job asks again itself, so it defaults to yes (owner, 2026-11-29)
+	p = &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "y", "seed", "", "y"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v", code, err)
 	}

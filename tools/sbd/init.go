@@ -539,15 +539,16 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 		return 2, usagef("bootstrap %q: keep, seed, resync or genesis", bootstrap)
 	}
 	// A seed downloads hundreds of GB and a resync deletes data: each gets its own yes, never implied by
-	// the choice above
+	// the choice above. The seed's defaults to yes (owner, 2026-11-29): the seed job asks again, after
+	// showing the snapshot, its size and the free space, before downloading. A resync's stays no
 	now := false
 	if bootstrap == "seed" || bootstrap == "resync" {
 		// Sizes and times change with the chain: the seed job prints the snapshot's before downloading
-		what := "Run the seed now? It shows the snapshot, its size and the free space before downloading"
+		what, def := "Run the seed now (it shows the snapshot, its size and the free space, and asks again before downloading)?", true
 		if bootstrap == "resync" {
-			what = "Delete this network's data now (a resync from genesis follows on start)?"
+			what, def = "Delete this network's data now (a resync from genesis follows on start)?", false
 		}
-		now = !isDefaults(p) && p.Confirm(what, false)
+		now = !isDefaults(p) && p.Confirm(what, def)
 	}
 	if !start && !isDefaults(p) && (now || bootstrap == "keep" || bootstrap == "genesis") {
 		q := "Start the stack now?"
