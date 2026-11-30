@@ -19,7 +19,7 @@ func env(kv map[string]string) func(string) string {
 func baseEnv(network, profiles string) map[string]string {
 	return map[string]string{
 		"NETWORK": network, "COMPOSE_PROFILES": profiles,
-		"BTC_HOST": "btc.example", "BTC_RPC_USER": "u", "BTC_RPC_PASS": "p", "BTC_RPC_PORT": "8332", "BTC_P2P_PORT": "8333",
+		"BTC_HOST": "btc.example", "BTC_RPC_PORT": "8332", "BTC_P2P_PORT": "8333",
 		"TBTC_HOST": "tbtc.example", "TBTC_RPC_PORT": "18443", "TBTC_P2P_PORT": "18444",
 		"AUTH_TOKEN": "tok", "NODE_METRICS_PORT": "9153", "STACKS_SIGNER_PORT": "30000", "SIGNER_METRICS_PORT": "9154",
 		"SIGNER_PRIVATE_KEY": "aa", "TESTNET_SIGNER_PRIVATE_KEY": "bb",
@@ -85,7 +85,7 @@ func TestObserversFollowProfiles(t *testing.T) {
 func TestDeploymentKeys(t *testing.T) {
 	m := renderNode(t, baseEnv("mainnet", "node,api"), "")
 	burn := m["burnchain"].(map[string]any)
-	if burn["peer_host"] != "btc.example" || burn["rpc_port"] != int64(8332) || burn["username"] != "u" {
+	if burn["peer_host"] != "btc.example" || burn["rpc_port"] != int64(8332) {
 		t.Errorf("mainnet burnchain: %v", burn)
 	}
 	if m["connection_options"].(map[string]any)["auth_token"] != "tok" {
@@ -102,23 +102,25 @@ func TestDeploymentKeys(t *testing.T) {
 	if burn["peer_host"] != "tbtc.example" || burn["mode"] != "krypton" {
 		t.Errorf("testnet burnchain: %v", burn)
 	}
-	if _, ok := burn["username"]; ok {
-		t.Errorf("testnet has no TBTC_RPC_USER: username must be absent")
-	}
 	if epochs, _ := burn["epochs"].([]any); len(epochs) == 0 {
 		t.Errorf("testnet epochs lost")
 	}
 }
 
+// A follower has no bitcoind RPC credentials; a miner sets them in the overrides (owner, 2026-11-29)
 func TestFollowerWithoutRPCCredentials(t *testing.T) {
 	kv := baseEnv("mainnet", "node,api")
-	kv["BTC_RPC_USER"], kv["BTC_RPC_PASS"] = "", ""
+	kv["BTC_RPC_USER"], kv["BTC_RPC_PASS"] = "u", "p" // no longer read
 	burn := renderNode(t, kv, "")["burnchain"].(map[string]any)
 	if _, ok := burn["username"]; ok {
-		t.Errorf("username must be dropped when BTC_RPC_USER is empty")
+		t.Errorf("username must not be rendered")
 	}
 	if _, ok := burn["password"]; ok {
-		t.Errorf("password must be dropped when BTC_RPC_PASS is empty")
+		t.Errorf("password must not be rendered")
+	}
+	burn = renderNode(t, kv, "[burnchain]\nusername = 'miner'\npassword = 'secret'\n")["burnchain"].(map[string]any)
+	if burn["username"] != "miner" || burn["password"] != "secret" {
+		t.Errorf("overrides: %v", burn)
 	}
 }
 

@@ -46,10 +46,15 @@ func TestSuggestFromLegacyConfig(t *testing.T) {
 		t.Errorf("added: %v", sg.Added)
 	}
 	fromEnv := strings.Join(sg.FromEnv, "\n")
-	for _, want := range []string{"burnchain.username = stacks (now unset): set BTC_RPC_USER in .env if you still need it", "burnchain.password", "node.stacker = true (now false): set COMPOSE_PROFILES (signer) in .env"} {
+	for _, want := range []string{"node.stacker = true (now false): set COMPOSE_PROFILES (signer) in .env"} {
 		if !strings.Contains(fromEnv, want) {
 			t.Errorf("FromEnv lacks %q:\n%s", want, fromEnv)
 		}
+	}
+	// The old sample's RPC credentials are left out, without printing them (owner, 2026-11-29)
+	if d := strings.Join(sg.Dropped, "\n"); !strings.Contains(d, "burnchain.username (a follower needs no Bitcoin RPC credentials") ||
+		!strings.Contains(d, "burnchain.password") || strings.Contains(d, "foundation") || strings.Contains(string(sg.Out), "foundation") {
+		t.Errorf("dropped: %s\nout:\n%s", d, sg.Out)
 	}
 	if !strings.HasPrefix(string(sg.Out), "# Suggested by `config suggest`") {
 		t.Errorf("header missing:\n%s", sg.Out)

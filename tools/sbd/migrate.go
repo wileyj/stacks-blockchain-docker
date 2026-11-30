@@ -184,6 +184,8 @@ var obsoleteKeys = map[string]string{
 	"MONITORING_BIND":           "Prometheus and Grafana are published on 127.0.0.1 only; use an SSH tunnel from elsewhere",
 	"NGINX_PROXY_PORT":          "the proxy is Caddy now: set PROXY_HTTP_PORT instead",
 	"VERBOSE":                   "manage.sh's output switch; sbd and Compose don't read it",
+	"BTC_RPC_USER":              "a follower needs no Bitcoin RPC credentials; a miner sets burnchain.username in Config.overrides.toml",
+	"BTC_RPC_PASS":              "a follower needs no Bitcoin RPC credentials; a miner sets burnchain.password in Config.overrides.toml",
 }
 
 // envGet reads .env only (not the sample.env fallback): whether a setting is really there.

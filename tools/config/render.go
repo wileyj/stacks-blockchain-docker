@@ -20,8 +20,6 @@ type Settings struct {
 	Network              string
 	Profiles             map[string]bool
 	BTCHost              string
-	BTCRPCUser           string
-	BTCRPCPass           string
 	BTCRPCPort           string
 	BTCP2PPort           string
 	AuthToken            string
@@ -83,8 +81,6 @@ func SettingsFromEnv(getenv func(string) string) (Settings, error) {
 		btc, key = "TBTC_", "TESTNET_SIGNER_PRIVATE_KEY"
 	}
 	s.BTCHost = getenv(btc + "HOST")
-	s.BTCRPCUser = getenv(btc + "RPC_USER")
-	s.BTCRPCPass = getenv(btc + "RPC_PASS")
 	s.BTCRPCPort = getenv(btc + "RPC_PORT")
 	s.BTCP2PPort = getenv(btc + "P2P_PORT")
 	s.SignerKey = strings.TrimSpace(getenv(key))
@@ -205,9 +201,10 @@ func RenderNode(tmpl, overrides []byte, s Settings, source string) ([]byte, erro
 	if err := setInt(burn, "peer_port", s.BTCP2PPort); err != nil {
 		return nil, err
 	}
-	// A follower needs no bitcoind RPC credentials (refactor/15 P1): drop the keys when unset
-	setOrDelete(burn, "username", s.BTCRPCUser)
-	setOrDelete(burn, "password", s.BTCRPCPass)
+	// A follower needs no bitcoind RPC credentials (refactor/15 P1), and this repo doesn't run miners
+	// (owner, 2026-11-29): a miner puts burnchain.username/password in Config.overrides.toml
+	delete(burn, "username")
+	delete(burn, "password")
 	setString(conn, "auth_token", s.AuthToken)
 	if s.NodeMetricsPort != "" {
 		node["prometheus_bind"] = "0.0.0.0:" + s.NodeMetricsPort
