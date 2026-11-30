@@ -461,7 +461,7 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 				if err == nil {
 					st.set("STACKS_P2P_ADDRESS", a)
 					if hasData(dataDir(c, "node")) && a != current {
-						p.Say("  The node advertises it once its peer database is rebuilt: see docs/requirements.md#behind-nat")
+						p.Say("  The node advertises it once its peer database is rebuilt: see docs/requirements.md#behind-a-nat")
 					}
 					break
 				}
@@ -656,8 +656,9 @@ var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]
 func checkP2PAddress(a string) error {
 	host, port, err := net.SplitHostPort(a)
 	p, perr := strconv.ParseUint(port, 10, 16)
-	if err != nil || perr != nil || p == 0 || host == "" || strings.ContainsAny(host, "/<>") {
-		return fmt.Errorf("STACKS_P2P_ADDRESS must be host:port, e.g. 203.0.113.7:%s, got %q", orDefault(port, "20444"), a)
+	ok := net.ParseIP(host) != nil || domainRe.MatchString(strings.ToLower(host))
+	if err != nil || perr != nil || p == 0 || !ok {
+		return fmt.Errorf("STACKS_P2P_ADDRESS must be host:port with your public IP or a DNS name, e.g. node.example.com:%s, got %q", orDefault(port, "20444"), a)
 	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
 		return fmt.Errorf("peers can't reach %s: use this host's public address", host)

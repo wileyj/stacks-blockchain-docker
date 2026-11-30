@@ -156,8 +156,10 @@ func checkP2PAddress(a string) error {
 	}
 	host, port, err := net.SplitHostPort(a)
 	p, perr := strconv.ParseUint(port, 10, 16)
-	if err != nil || perr != nil || p == 0 || host == "" || strings.Contains(host, "/") {
-		return fmt.Errorf("STACKS_P2P_ADDRESS must be host:port, e.g. 203.0.113.7:20444 or node.example.com:20444, got %q", a)
+	// An IP or a DNS name: sample.env's example is a placeholder (<your public IP>), refused here
+	ok := net.ParseIP(host) != nil || domainRe.MatchString(strings.ToLower(host))
+	if err != nil || perr != nil || p == 0 || !ok {
+		return fmt.Errorf("STACKS_P2P_ADDRESS must be host:port with your public IP or a DNS name, e.g. node.example.com:20444, got %q", a)
 	}
 	if ip := net.ParseIP(host); ip != nil && ip.IsUnspecified() {
 		return fmt.Errorf("STACKS_P2P_ADDRESS=%q: peers can't reach %s; use this node's public address, or leave it empty behind NAT", a, host)

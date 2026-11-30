@@ -251,13 +251,14 @@ func TestInitP2PAddress(t *testing.T) {
 	if v := readEnv(t, dir)["STACKS_P2P_ADDRESS"]; v != "" {
 		t.Errorf("behind NAT by default, got %q", v)
 	}
-	// yes, then a bad address, then a good one
+	// yes, then a bad address, sample.env's placeholder, then a good one
 	dir, c = initProject(t, initSample)
-	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "y", "0.0.0.0:20444", "203.0.113.7:20444", "", "y", "genesis", "n"}}
+	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "y", "0.0.0.0:20444", "<your public IP>:20444", "203.0.113.7:20444", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
-	if v := readEnv(t, dir)["STACKS_P2P_ADDRESS"]; v != "203.0.113.7:20444" || !strings.Contains(p.out.String(), "peers can't reach 0.0.0.0") {
+	if v := readEnv(t, dir)["STACKS_P2P_ADDRESS"]; v != "203.0.113.7:20444" || !strings.Contains(p.out.String(), "peers can't reach 0.0.0.0") ||
+		!strings.Contains(p.out.String(), "with your public IP or a DNS name") {
 		t.Errorf("got %q:\n%s", v, p.out.String())
 	}
 }

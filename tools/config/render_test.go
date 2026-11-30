@@ -212,7 +212,7 @@ func TestP2PAddress(t *testing.T) {
 			t.Errorf("%s rendered as %v", a, got)
 		}
 	}
-	for _, bad := range []string{"203.0.113.7", "http://203.0.113.7:20444", "0.0.0.0:20444", "[::]:20444", ":20444", "203.0.113.7:0", "203.0.113.7:70000"} {
+	for _, bad := range []string{"<your public IP>:20444", "my node:20444", "203.0.113.7", "http://203.0.113.7:20444", "0.0.0.0:20444", "[::]:20444", ":20444", "203.0.113.7:0", "203.0.113.7:70000"} {
 		kv["STACKS_P2P_ADDRESS"] = bad
 		if _, err := SettingsFromEnv(env(kv)); err == nil {
 			t.Errorf("%q accepted", bad)
