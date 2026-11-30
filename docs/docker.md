@@ -1,55 +1,37 @@
 # Docker
 
-- [Install Docker Compose](https://docs.docker.com/compose/install/)
-- [Docker Desktop for Mac](https://docs.docker.com/docker-for-mac/install/)
-- [Docker Desktop for Windows](https://docs.docker.com/docker-for-windows/install/)
-- [Docker Engine for Linux](https://docs.docker.com/desktop/install/linux-install/#generic-installation-steps)
-
-## Verify `docker compose` is installed locally
-
-`docker compose` version `2.24.0` or greater is required (`2.27.2` or later recommended):
+You need Docker with **Compose 2.24.0 or newer** (2.27.2 or newer is best). Check with:
 
 ```bash
-$ docker compose version
-Docker Compose version v2.27.2
+docker compose version
 ```
 
-## Install/Upgrade docker compose
+If it's missing or older, install it:
 
-If the command is not found, or the version is less than `2.24.0`, follow the [official Docker Compose installation instructions](https://docs.docker.com/compose/install/) for your platform.
+- **Mac or Windows:** [Docker Desktop](https://docs.docker.com/desktop/), which includes Compose.
+- **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin. On
+  Debian or Ubuntu that's `sudo apt-get install docker-compose-plugin` once Docker's repository is set
+  up (below).
 
-For Docker Desktop users (Mac/Windows), Compose is included by default.
+## Debian install
 
-For Linux users, install the docker-compose-plugin:
-
-```bash
-sudo apt-get update
-sudo apt-get install docker-compose-plugin
-```
-
-## Security note on docker
-
-The Docker daemon always runs as the root user so you will need root privileges to interact with it.
-
-To run `docker compose` (and `sbd`) without `sudo`, _manage Docker as a non-root user_ by following
-[these steps](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user).
-Membership in the `docker` group is equivalent to root on that host. Nothing in this repo needs `sudo`
-otherwise: deleting, seeding and upgrading data run in containers.
-
-## Debian based install
-
-Copy/paste the following _should_ work to get Docker Engine with the Compose plugin and git on a
-Debian based host (see [Docker's instructions](https://docs.docker.com/engine/install/debian/) for
-others):
+This installs Docker, the Compose plugin and git. For other systems, see
+[Docker's instructions](https://docs.docker.com/engine/install/).
 
 ```bash
-sudo apt-get update && sudo apt-get install -y git curl
-sudo apt-get install -y ca-certificates     curl     gnupg     lsb-release
-sudo mkdir -p /etc/apt/keyrings
+sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg git
+sudo install -m 0755 -d /etc/apt/keyrings
 curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-echo   "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian \
-  $(lsb_release -cs) stable" | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+  | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-sudo groupadd docker
-sudo usermod -aG docker $USER
+sudo usermod -aG docker $USER     # then log out and back in
 ```
+
+## Running without sudo
+
+Adding yourself to the `docker` group (the last line above) lets you run `docker compose` and `sbd`
+without `sudo`. Be aware that this group is as powerful as root on that machine
+([details](https://docs.docker.com/engine/install/linux-postinstall/#manage-docker-as-a-non-root-user)).
+
+Deleting, seeding and upgrading data all run in containers, so they don't need `sudo` either.
