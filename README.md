@@ -63,8 +63,8 @@ docker compose up -d
 The download resumes if it's interrupted. Your old data is only replaced once the new data is ready.
 
 On mainnet, one API index takes about 19 hours to build. Set
-`SEED_DEFER_INDEXES=nft_events_asset_identifier_index` to start the stack without waiting; the index is
-then built in the background. More in [Usage](./docs/usage.md).
+`SEED_DEFER_INDEXES=nft_events_asset_identifier_index` to start the stack without waiting (`sbd init`
+does this for you); the index is then built in the background. More in [Usage](./docs/usage.md).
 
 ## Accessing the services
 

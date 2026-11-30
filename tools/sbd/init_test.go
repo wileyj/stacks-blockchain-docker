@@ -351,3 +351,32 @@ func TestInitDatabaseUser(t *testing.T) {
 		t.Errorf("bad PG_USER from answers: exit %d", code)
 	}
 }
+
+// On mainnet the slow NFT index is built after the stack starts (owner, 2026-11-29)
+func TestInitDefersTheNFTIndexOnMainnet(t *testing.T) {
+	dir, c := initProject(t, initSample)
+	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if v := readEnv(t, dir)["SEED_DEFER_INDEXES"]; v != "nft_events_asset_identifier_index" {
+		t.Errorf("mainnet: %q", v)
+	}
+	// Testnet doesn't need it, and a value already in .env (even empty) is kept
+	dir, c = initProject(t, initSample)
+	p = &scripted{answers: []string{"testnet", "n", "n", "n", "", "", "", "", "", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if _, ok := readEnv(t, dir)["SEED_DEFER_INDEXES"]; ok {
+		t.Error("testnet: set")
+	}
+	dir, c = initProject(t, initSample+"SEED_DEFER_INDEXES=\n")
+	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if v := readEnv(t, dir)["SEED_DEFER_INDEXES"]; v != "" {
+		t.Errorf("an explicit empty value was replaced: %q", v)
+	}
+}

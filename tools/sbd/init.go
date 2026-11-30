@@ -509,6 +509,14 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 		}
 	}
 
+	// 6c. Mainnet: build the slowest API index after the stack starts, not during the seed's restore
+	// (owner, 2026-11-29: about 19 hours, with the stack down until it's done). Unless .env says otherwise
+	if net == "mainnet" {
+		if _, set := c.envGet("SEED_DEFER_INDEXES"); !set {
+			st.set("SEED_DEFER_INDEXES", "nft_events_asset_identifier_index")
+		}
+	}
+
 	// 7. Generated passwords (listed at the end)
 	if slices.Contains(profiles, "monitoring") && st.get("GRAFANA_ADMIN_PASSWORD") == "" {
 		st.set("GRAFANA_ADMIN_PASSWORD", randomHex(12))
