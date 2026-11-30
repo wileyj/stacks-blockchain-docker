@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -83,5 +84,21 @@ func TestBadInputExits2(t *testing.T) {
 	}
 	if err := runSeed(t.Context(), []string{"--chainstate", "x"}, func(string) string { return "" }); err == nil || !strings.Contains(err.Error(), "go together") {
 		t.Errorf("--chainstate without --pgdump must be refused, got %v", err)
+	}
+}
+
+// Only existing data needs a yes (owner, 2026-11-29)
+func TestHasData(t *testing.T) {
+	dir := t.TempDir()
+	if hasData(dir) || hasData(filepath.Join(dir, "missing")) {
+		t.Error("an empty or missing dir has no data")
+	}
+	os.Mkdir(filepath.Join(dir, StagingName), 0o755)
+	if hasData(dir) {
+		t.Error("the seed's own staging dir isn't data")
+	}
+	os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o644)
+	if !hasData(dir) {
+		t.Error("a file is data")
 	}
 }

@@ -179,7 +179,7 @@ func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 
 	_, c = initProject(t, initSample)
 	host, port, _ = net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 1, false))
-	// Enter at "Run the seed now?": the seed job asks again itself, so it defaults to yes (owner, 2026-11-29)
+	// Enter at "Run the seed now?": it defaults to yes (owner, 2026-11-29)
 	p = &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "y", "seed", "", "y"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v", code, err)

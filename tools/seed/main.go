@@ -148,13 +148,25 @@ func runSeed(ctx context.Context, args []string, getenv func(string) string) err
 		}
 	}
 
-	printPlan(chain, dump)
+	// Only existing data needs a yes (owner, 2026-11-29): on empty data dirs (a new install) the seed
+	// only adds data, so it goes ahead after showing the plan
+	chainHas, pgHas := hasData(chainDir), hasData(pgDir)
+	printPlan(chain, dump, chainHas || pgHas)
 	if o.dryRun {
 		fmt.Println("seed: dry run, nothing was changed")
 		return nil
 	}
-	if err := confirm(o.yes, fmt.Sprintf("replace the %s chainstate and API database", network)); err != nil {
-		return err
+	if chainHas || pgHas {
+		var what []string
+		if chainHas {
+			what = append(what, fmt.Sprintf("chainstate (%s)", human(sizeOrZero(chainDir))))
+		}
+		if pgHas {
+			what = append(what, fmt.Sprintf("API database (%s)", human(sizeOrZero(pgDir))))
+		}
+		if err := confirm(o.yes, fmt.Sprintf("replace the existing %s %s", network, strings.Join(what, " and "))); err != nil {
+			return err
+		}
 	}
 
 	// 1. Get and verify both files (in parallel)
@@ -369,7 +381,26 @@ func guardNotRunning(job string) error {
 	return nil
 }
 
-func printPlan(chain, dump fileJob) {
+// hasData reports whether dir holds anything besides the seed's own staging dir.
+func hasData(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name() != StagingName {
+			return true
+		}
+	}
+	return false
+}
+
+func sizeOrZero(dir string) int64 {
+	n, _ := dirSize(dir)
+	return n
+}
+
+func printPlan(chain, dump fileJob, replace bool) {
 	fmt.Println("seed: plan:")
 	for _, f := range []fileJob{chain, dump} {
 		src := f.url
@@ -379,8 +410,12 @@ func printPlan(chain, dump fileJob) {
 		fmt.Printf("seed:   %-58s %10s  %s\n", f.name, human(f.size), src)
 	}
 	fmt.Printf("seed:   download dir: %s free\n", human(free(downloadDir)))
-	fmt.Printf("seed:   then REPLACE the contents of the chainstate dir (%s free) and the postgres dir (%s free)\n", human(free(chainDir)), human(free(pgDir)))
-	fmt.Println("seed:   (built in a staging dir first; the old data stays until both are ready)")
+	if replace {
+		fmt.Printf("seed:   then REPLACE the contents of the chainstate dir (%s free) and the postgres dir (%s free)\n", human(free(chainDir)), human(free(pgDir)))
+		fmt.Println("seed:   (built in a staging dir first; the old data stays until both are ready)")
+	} else {
+		fmt.Printf("seed:   then restore into the chainstate dir (%s free) and the postgres dir (%s free), both empty now\n", human(free(chainDir)), human(free(pgDir)))
+	}
 }
 
 // confirm asks before a destructive step; without a TTY it needs --yes / CONFIRM=yes (Q12, exit 2).
