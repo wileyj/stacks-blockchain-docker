@@ -292,18 +292,20 @@ func TestInitColor(t *testing.T) {
 	p.Say("  WARNING: can't reach x:1")
 	p.Say("  x:8333 answers: /Satoshi:31.1.0/ at height 1")
 	p.Say("  Follow your own Bitcoin node")
+	p.Say("  set up (see below)")
 	p.Say("  COMPOSE_PROFILES=node,api")
 	p.Say("\nChanges to .env:")
 	want := ansiBold + "sbd init: sets up .env" + ansiReset + "\n" +
 		ansiYellow + "  WARNING: can't reach x:1" + ansiReset + "\n" +
 		ansiGreen + "  x:8333 answers: /Satoshi:31.1.0/ at height 1" + ansiReset + "\n" +
-		ansiDim + "  Follow your own Bitcoin node" + ansiReset + "\n" +
+		ansiYellow + "  Follow your own Bitcoin node" + ansiReset + "\n" +
+		ansiDim + "  set up (see below)" + ansiReset + "\n" +
 		"  COMPOSE_PROFILES=node,api\n" +
 		"\n" + ansiBold + "Changes to .env:" + ansiReset + "\n"
 	if b.String() != want {
 		t.Errorf("got %q\nwant %q", b.String(), want)
 	}
-	if q := p.question("Run monitoring?", "y/N"); q != ansiBold+"Run monitoring?"+ansiReset+" "+ansiCyan+"[y/N]"+ansiReset+": " {
+	if q := p.question("Run monitoring (Prometheus and Grafana)?", "y/N"); q != ansiBold+"Run monitoring "+ansiReset+"(Prometheus and Grafana)"+ansiBold+"?"+ansiReset+" "+ansiCyan+"[y/N]"+ansiReset+": " {
 		t.Errorf("question %q", q)
 	}
 	plain := &termPrompter{out: &b}

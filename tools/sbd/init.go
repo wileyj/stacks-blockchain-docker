@@ -51,12 +51,48 @@ type termPrompter struct {
 
 func (p *termPrompter) style(s string, codes ...string) string { return paint(p.color, s, codes...) }
 
+// boldText makes s bold except for text in parentheses, which stays plain (owner, 2026-11-29):
+// the question stands out, its explanation doesn't.
+func (p *termPrompter) boldText(s string) string {
+	if !p.color {
+		return s
+	}
+	var b, run strings.Builder
+	depth := 0
+	flush := func(bold bool) {
+		if bold {
+			b.WriteString(p.style(run.String(), ansiBold))
+		} else {
+			b.WriteString(run.String())
+		}
+		run.Reset()
+	}
+	for _, r := range s {
+		switch {
+		case r == '(':
+			if depth == 0 {
+				flush(true)
+			}
+			depth++
+		case r == ')' && depth > 0:
+			run.WriteRune(r)
+			if depth--; depth == 0 {
+				flush(false)
+			}
+			continue
+		}
+		run.WriteRune(r)
+	}
+	flush(depth == 0)
+	return b.String()
+}
+
 // question renders "q [def]: " with the question bold and the default cyan.
 func (p *termPrompter) question(q, def string) string {
 	if def == "" {
-		return p.style(q, ansiBold) + ": "
+		return p.boldText(q) + ": "
 	}
-	return p.style(q, ansiBold) + " " + p.style("["+def+"]", ansiCyan) + ": "
+	return p.boldText(q) + " " + p.style("["+def+"]", ansiCyan) + ": "
 }
 
 func (p *termPrompter) line() string {
@@ -117,12 +153,12 @@ func (p *termPrompter) Say(format string, a ...any) {
 	case body == "":
 	case strings.HasPrefix(t, "FAIL"):
 		body = p.style(body, ansiRed)
-	case strings.HasPrefix(t, "WARNING") || strings.HasPrefix(t, "WARN"):
+	case strings.HasPrefix(t, "WARNING") || strings.HasPrefix(t, "WARN") || strings.HasPrefix(t, "Follow your own Bitcoin node"):
 		body = p.style(body, ansiYellow)
 	case strings.Contains(t, " answers: "):
 		body = p.style(body, ansiGreen)
 	case !strings.HasPrefix(body, " "):
-		body = p.style(body, ansiBold)
+		body = p.boldText(body)
 	case envLineRe.MatchString(t) || strings.HasPrefix(t, "sbd env get") || strings.HasPrefix(t, "(created"):
 	default:
 		body = p.style(body, ansiDim)
