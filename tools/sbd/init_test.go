@@ -78,8 +78,8 @@ func readEnv(t *testing.T, dir string) map[string]string {
 func TestInitFreshInstall(t *testing.T) {
 	dir, c := initProject(t, "-")
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["testnet"], "/Satoshi:25.1.0/", 35619, false))
-	// network, signer, proxy, monitoring, HTTPS (default no), BTC host, port, P2P reachable, data root, write, bootstrap, start now
-	p := &scripted{answers: []string{"testnet", "n", "y", "y", "", host, port, "", "", "y", "genesis", "n"}}
+	// network, signer, proxy, HTTPS (default no), monitoring, BTC host, port, P2P reachable, data root, write, bootstrap, start now
+	p := &scripted{answers: []string{"testnet", "n", "y", "", "y", host, port, "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -130,8 +130,8 @@ func TestInitSigner(t *testing.T) {
 	dir, c := initProject(t, initSample)
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 974829, false))
 	key := strings.Repeat("ab", 32) + "01"
-	// network, signer yes, proxy, monitoring, continue, a bad key, a good key, host, port, data, write, bootstrap, start
-	p := &scripted{answers: []string{"", "y", "n", "n", "y", "nothex", key, host, port, "", "", "y", "genesis", "n"}}
+	// network, signer yes, continue, a bad key, a good key, proxy, monitoring, host, port, data, write, bootstrap, start
+	p := &scripted{answers: []string{"", "y", "y", "nothex", key, "n", "n", host, port, "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -147,6 +147,10 @@ func TestInitSigner(t *testing.T) {
 	}
 	if strings.Contains(out, key) {
 		t.Errorf("the key must never be printed")
+	}
+	// The signer's follow-up comes straight after its question, before the proxy's (owner, 2026-11-29)
+	if len(p.asked) < 3 || !strings.HasPrefix(p.asked[1], "Run a signer?") || p.asked[2] != "Continue with the signer?" {
+		t.Errorf("order: %q", p.asked[:min(len(p.asked), 4)])
 	}
 
 	_, c = initProject(t, initSample)
@@ -249,10 +253,10 @@ func TestInitProxyHTTPS(t *testing.T) {
 		answers     []string
 		tls, domain string
 	}{
-		// network, signer, proxy yes, monitoring, HTTPS?, [domain], host, port, P2P, data, write, bootstrap, start
+		// network, signer, proxy yes, HTTPS?, [domain], monitoring, host, port, P2P, data, write, bootstrap, start
 		{[]string{"", "n", "y", "n", "n", "", "", "", "", "y", "genesis", "n"}, "", ""},
-		{[]string{"", "n", "y", "n", "y", "", "", "", "", "", "y", "genesis", "n"}, "1", ""},
-		{[]string{"", "n", "y", "n", "y", "https://bad", "Wileyj.net", "", "", "", "", "y", "genesis", "n"}, "1", "wileyj.net"},
+		{[]string{"", "n", "y", "y", "", "n", "", "", "", "", "y", "genesis", "n"}, "1", ""},
+		{[]string{"", "n", "y", "y", "https://bad", "Wileyj.net", "n", "", "", "", "", "y", "genesis", "n"}, "1", "wileyj.net"},
 	} {
 		dir, c := initProject(t, initSample)
 		p := &scripted{answers: tc.answers}

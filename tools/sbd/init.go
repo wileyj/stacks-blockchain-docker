@@ -214,30 +214,47 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 	}
 	net := st.get("NETWORK")
 
-	// 3. Services: the node and the API always; the rest optional
+	// 3. Services: the node and the API always; the rest optional. Each follow-up comes straight after its
+	// own question (owner, 2026-11-29: the signer's details came after the proxy and monitoring questions)
 	current := List(st.get("COMPOSE_PROFILES"))
 	profiles := []string{"node", "api"}
-	if v, ok := answers["COMPOSE_PROFILES"]; ok {
-		if err := checkProfiles(List(v)); err != nil {
-			return 2, err
-		}
-		profiles = List(v)
-	} else {
-		if p.Confirm("Run a signer? Only for stackers who sign blocks with a signer key registered on chain (if yes, what it involves comes next)", slices.Contains(current, "signer")) {
-			profiles = append(profiles, "signer")
-		}
-		if p.Confirm("Serve the API to other machines through the proxy (HTTP on port 80; HTTPS is the next question)?", slices.Contains(current, "proxy")) {
-			profiles = append(profiles, "proxy")
-		}
-		if p.Confirm("Run monitoring (Prometheus and Grafana, on this host only)?", slices.Contains(current, "monitoring")) {
-			profiles = append(profiles, "monitoring")
-		}
-	}
-	st.set("COMPOSE_PROFILES", strings.Join(profiles, ","))
 
+	// 3a. Signer: only when asked for, with what it implies
+	signerFollowUp := func() error {
+		keyVar := signerKeyVar(net)
+		key := st.get(keyVar)
+		if v, ok := answers[keyVar]; ok {
+			key = v
+		}
+		if !signerKeyRe.MatchString(key) {
+			if _, ok := answers[keyVar]; ok || isDefaults(p) {
+				return usagef("%s must be a 64-character hex private key (optionally ending in 01)", keyVar)
+			}
+			p.Say(`  A signer:
+    - changes the node's config (stacker = true, and an event observer for the signer);
+    - becomes a liveness dependency: the node waits on it, so a stopped signer stalls the node;
+    - signs only with a key registered on chain through stacking (stacked or delegated STX);
+    - keeps the key in .env and Signer.toml: back it up, and never use it on a second signer;
+    - can sign only once the node is at the tip, and should be monitored (it affects the network).`)
+			if !p.Confirm("Continue with the signer?", true) {
+				profiles = slices.DeleteFunc(profiles, func(s string) bool { return s == "signer" })
+			} else {
+				for !signerKeyRe.MatchString(key) {
+					if key != "" {
+						p.Say("  not a 64-character hex key (optionally ending in 01)")
+					}
+					key = p.Secret("Signer private key (hex, not shown)")
+				}
+			}
+		}
+		if slices.Contains(profiles, "signer") {
+			st.set(keyVar, key)
+		}
+		return nil
+	}
 	// 3b. The proxy's HTTPS (owner, 2026-11-13): HTTP only unless asked for. A domain gets a Let's Encrypt
 	// certificate, which needs the name to point here and ports 80/443 reachable; none, a self-signed one
-	if slices.Contains(profiles, "proxy") {
+	httpsFollowUp := func() {
 		if v, ok := answers["PROXY_TLS"]; ok {
 			st.set("PROXY_TLS", v)
 			if d, ok := answers["PROXY_DOMAIN"]; ok {
@@ -265,39 +282,35 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 		}
 	}
 
-	// 4. Signer: only when asked for, with what it implies
-	if slices.Contains(profiles, "signer") {
-		keyVar := signerKeyVar(net)
-		key := st.get(keyVar)
-		if v, ok := answers[keyVar]; ok {
-			key = v
+	if v, ok := answers["COMPOSE_PROFILES"]; ok {
+		if err := checkProfiles(List(v)); err != nil {
+			return 2, err
 		}
-		if !signerKeyRe.MatchString(key) {
-			if _, ok := answers[keyVar]; ok || isDefaults(p) {
-				return 2, usagef("%s must be a 64-character hex private key (optionally ending in 01)", keyVar)
-			}
-			p.Say(`  A signer:
-    - changes the node's config (stacker = true, and an event observer for the signer);
-    - becomes a liveness dependency: the node waits on it, so a stopped signer stalls the node;
-    - signs only with a key registered on chain through stacking (stacked or delegated STX);
-    - keeps the key in .env and Signer.toml: back it up, and never use it on a second signer;
-    - can sign only once the node is at the tip, and should be monitored (it affects the network).`)
-			if !p.Confirm("Continue with the signer?", true) {
-				profiles = slices.DeleteFunc(profiles, func(s string) bool { return s == "signer" })
-				st.set("COMPOSE_PROFILES", strings.Join(profiles, ","))
-			} else {
-				for !signerKeyRe.MatchString(key) {
-					if key != "" {
-						p.Say("  not a 64-character hex key (optionally ending in 01)")
-					}
-					key = p.Secret("Signer private key (hex, not shown)")
-				}
-			}
-		}
+		profiles = List(v)
 		if slices.Contains(profiles, "signer") {
-			st.set(keyVar, key)
+			if err := signerFollowUp(); err != nil {
+				return 2, err
+			}
+		}
+		if slices.Contains(profiles, "proxy") {
+			httpsFollowUp()
+		}
+	} else {
+		if p.Confirm("Run a signer? Only for stackers who sign blocks with a signer key registered on chain (if yes, what it involves comes next)", slices.Contains(current, "signer")) {
+			profiles = append(profiles, "signer")
+			if err := signerFollowUp(); err != nil {
+				return 2, err
+			}
+		}
+		if p.Confirm("Serve the API to other machines through the proxy (HTTP on port 80; HTTPS is the next question)?", slices.Contains(current, "proxy")) {
+			profiles = append(profiles, "proxy")
+			httpsFollowUp()
+		}
+		if p.Confirm("Run monitoring (Prometheus and Grafana, on this host only)?", slices.Contains(current, "monitoring")) {
+			profiles = append(profiles, "monitoring")
 		}
 	}
+	st.set("COMPOSE_PROFILES", strings.Join(profiles, ","))
 	// The node/signer shared secret, also guarding the node's privileged RPC: never the sample's placeholder
 	if tok := st.get("AUTH_TOKEN"); tok == "" || tok == "1234" {
 		st.set("AUTH_TOKEN", randomHex(32))
