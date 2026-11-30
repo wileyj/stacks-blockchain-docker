@@ -333,6 +333,7 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 	if !scripted && !isDefaults(p) && st.get(btc+"HOST") == sampleHost && net == "mainnet" {
 		p.Say("  Follow your own Bitcoin node if at all possible: the default public peer serves many nodes and is often busy.")
 	}
+	origHost, origPort := st.get(btc+"HOST"), st.get(btc+"P2P_PORT")
 	for attempt := 1; ; attempt++ {
 		host := st.answer(p, btc+"HOST", "Bitcoin node to follow (host; your own if you have one)", st.get(btc+"HOST"))
 		port := st.answer(p, btc+"P2P_PORT", "Its P2P port", st.get(btc+"P2P_PORT"))
@@ -360,11 +361,14 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 		if outcome == peerOK || outcome == peerBusy {
 			break
 		}
-		if attempt == 3 {
-			p.Say("  keeping %s:%s; check it before starting (sbd doctor, or the node's log)", host, port)
+		if p.Confirm("Use it anyway?", false) {
 			break
 		}
-		if p.Confirm("Use it anyway?", false) {
+		// Never keep a peer just declined (owner, 2026-11-29: the third failure was kept without asking)
+		if attempt == 3 {
+			st.set(btc+"HOST", origHost)
+			st.set(btc+"P2P_PORT", origPort)
+			p.Say("  keeping the previous %s:%s; change it later with sbd env set %sHOST=... %sP2P_PORT=...", origHost, origPort, btc, btc)
 			break
 		}
 	}

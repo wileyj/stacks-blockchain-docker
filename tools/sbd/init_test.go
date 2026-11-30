@@ -206,14 +206,28 @@ func TestInitDoesntProbeTheDefaultPeer(t *testing.T) {
 }
 
 func TestInitBadBitcoinPeer(t *testing.T) {
-	_, c := initProject(t, initSample)
-	// a closed port three times: init warns each time and keeps the last answer
-	p := &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "", "", "y", "genesis", "n"}}
+	// a closed port three times, declined each time: init goes back to the previous peer (owner, 2026-11-29)
+	dir, c := initProject(t, initSample)
+	p := &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
-	if n := strings.Count(p.out.String(), "WARNING: can't reach 127.0.0.1:1"); n != 3 || !strings.Contains(p.out.String(), "keeping 127.0.0.1:1") {
-		t.Errorf("three warnings, then kept:\n%s", p.out.String())
+	out := p.out.String()
+	if n := strings.Count(out, "WARNING: can't reach 127.0.0.1:1"); n != 3 || !strings.Contains(out, "keeping the previous btc.default.invalid:8333") {
+		t.Errorf("three warnings, then the previous peer:\n%s", out)
+	}
+	if e := readEnv(t, dir); e["BTC_HOST"] != "btc.default.invalid" || e["BTC_P2P_PORT"] != "8333" {
+		t.Errorf("a declined peer was kept: %s:%s", e["BTC_HOST"], e["BTC_P2P_PORT"])
+	}
+
+	// Confirmed, it is kept
+	dir, c = initProject(t, initSample)
+	p = &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "y", "", "", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if e := readEnv(t, dir); e["BTC_HOST"] != "127.0.0.1" || e["BTC_P2P_PORT"] != "1" {
+		t.Errorf("use it anyway: %s:%s", e["BTC_HOST"], e["BTC_P2P_PORT"])
 	}
 }
 
