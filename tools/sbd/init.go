@@ -486,6 +486,29 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 		p.Say("  %s: %s", ch.What, ch.Detail)
 	}
 
+	// 6b. The database user (owner, 2026-11-29): postgres by default, and only for a database that
+	// doesn't exist yet, since postgres keeps the user it was created with
+	if !hasData(dataDir(view, "api")) {
+		prev := orDefault(st.get("PG_USER"), "postgres")
+		for attempt := 1; ; attempt++ {
+			u := st.answer(p, "PG_USER", "Database user for the API (the default is fine; it can't be changed once the database exists)", prev)
+			if pgUserRe.MatchString(u) {
+				if u != prev {
+					st.set("PG_USER", u)
+				}
+				break
+			}
+			if _, ok := st.answers["PG_USER"]; ok {
+				return 2, usagef("PG_USER %q: use lowercase letters, digits and _, starting with a letter or _", u)
+			}
+			p.Say("  %q: use lowercase letters, digits and _, starting with a letter or _", u)
+			if attempt == 3 {
+				p.Say("  keeping %s", prev)
+				break
+			}
+		}
+	}
+
 	// 7. Generated passwords (listed at the end)
 	if slices.Contains(profiles, "monitoring") && st.get("GRAFANA_ADMIN_PASSWORD") == "" {
 		st.set("GRAFANA_ADMIN_PASSWORD", randomHex(12))
@@ -648,6 +671,9 @@ func runCommand(c *Ctx, name string, args []string) (int, error) {
 	}
 	return plan.Execute(c.Dir, c.Docker)
 }
+
+// pgUserRe is a postgres role name that needs no quoting.
+var pgUserRe = regexp.MustCompile(`^[a-z_][a-z0-9_]{0,62}$`)
 
 // domainRe is the config job's PROXY_DOMAIN check (tools/config).
 var domainRe = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$`)

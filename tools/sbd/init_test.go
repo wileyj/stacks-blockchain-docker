@@ -3,10 +3,12 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -79,7 +81,7 @@ func TestInitFreshInstall(t *testing.T) {
 	dir, c := initProject(t, "-")
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["testnet"], "/Satoshi:25.1.0/", 35619, false))
 	// network, signer, proxy (default yes on a new install), HTTPS (default no), monitoring, BTC host, port, P2P reachable, data root, write, bootstrap, start now
-	p := &scripted{answers: []string{"testnet", "n", "", "", "y", host, port, "", "", "y", "genesis", "n"}}
+	p := &scripted{answers: []string{"testnet", "n", "", "", "y", host, port, "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -131,7 +133,7 @@ func TestInitSigner(t *testing.T) {
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 974829, false))
 	key := strings.Repeat("ab", 32) + "01"
 	// network, signer yes, continue, a bad key, a good key, proxy, monitoring, host, port, data, write, bootstrap, start
-	p := &scripted{answers: []string{"", "y", "y", "nothex", key, "n", "n", host, port, "", "", "y", "genesis", "n"}}
+	p := &scripted{answers: []string{"", "y", "y", "nothex", key, "n", "n", host, port, "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -166,7 +168,7 @@ func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 	_, c := initProject(t, initSample)
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 1, false))
 	// network, signer, proxy, monitoring, host, port, data, write, bootstrap=seed, run now? no
-	p := &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "y", "seed", "n"}}
+	p := &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "", "y", "seed", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -180,7 +182,7 @@ func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 	_, c = initProject(t, initSample)
 	host, port, _ = net.SplitHostPort(fakePeer(t, btcMagic["mainnet"], "/Satoshi:31.1.0/", 1, false))
 	// Enter at "Run the seed now?": it defaults to yes (owner, 2026-11-29)
-	p = &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "y", "seed", "", "y"}}
+	p = &scripted{answers: []string{"", "n", "n", "n", host, port, "", "", "", "y", "seed", "", "y"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v", code, err)
 	}
@@ -193,7 +195,7 @@ func TestInitSeedNeedsItsOwnYes(t *testing.T) {
 func TestInitDoesntProbeTheDefaultPeer(t *testing.T) {
 	dir, c := initProject(t, initSample)
 	// network, signer, proxy, monitoring, host (default), port (default), data, write, bootstrap, start
-	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "y", "genesis", "n"}}
+	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -209,7 +211,7 @@ func TestInitDoesntProbeTheDefaultPeer(t *testing.T) {
 func TestInitBadBitcoinPeer(t *testing.T) {
 	// a closed port three times, declined each time: init goes back to the previous peer (owner, 2026-11-29)
 	dir, c := initProject(t, initSample)
-	p := &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "", "", "y", "genesis", "n"}}
+	p := &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "127.0.0.1", "1", "n", "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -223,7 +225,7 @@ func TestInitBadBitcoinPeer(t *testing.T) {
 
 	// Confirmed, it is kept
 	dir, c = initProject(t, initSample)
-	p = &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "y", "", "", "y", "genesis", "n"}}
+	p = &scripted{answers: []string{"", "n", "n", "n", "127.0.0.1", "1", "y", "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -244,7 +246,7 @@ func TestInitNeedsATerminalOrAnswers(t *testing.T) {
 func TestInitP2PAddress(t *testing.T) {
 	dir, c := initProject(t, initSample)
 	// network, signer, proxy, monitoring, host, port, reachable? (default no), data, write, bootstrap, start
-	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "y", "genesis", "n"}}
+	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -253,7 +255,7 @@ func TestInitP2PAddress(t *testing.T) {
 	}
 	// yes, then a bad address, sample.env's placeholder, then a good one
 	dir, c = initProject(t, initSample)
-	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "y", "0.0.0.0:20444", "<your public IP>:20444", "203.0.113.7:20444", "", "y", "genesis", "n"}}
+	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "y", "0.0.0.0:20444", "<your public IP>:20444", "203.0.113.7:20444", "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
@@ -270,9 +272,9 @@ func TestInitProxyHTTPS(t *testing.T) {
 		tls, domain string
 	}{
 		// network, signer, proxy yes, HTTPS?, [domain], monitoring, host, port, P2P, data, write, bootstrap, start
-		{[]string{"", "n", "y", "n", "n", "", "", "", "", "y", "genesis", "n"}, "", ""},
-		{[]string{"", "n", "y", "y", "", "n", "", "", "", "", "y", "genesis", "n"}, "1", ""},
-		{[]string{"", "n", "y", "y", "https://bad", "Wileyj.net", "n", "", "", "", "", "y", "genesis", "n"}, "1", "wileyj.net"},
+		{[]string{"", "n", "y", "n", "n", "", "", "", "", "", "y", "genesis", "n"}, "", ""},
+		{[]string{"", "n", "y", "y", "", "n", "", "", "", "", "", "y", "genesis", "n"}, "1", ""},
+		{[]string{"", "n", "y", "y", "https://bad", "Wileyj.net", "n", "", "", "", "", "", "y", "genesis", "n"}, "1", "wileyj.net"},
 	} {
 		dir, c := initProject(t, initSample)
 		p := &scripted{answers: tc.answers}
@@ -313,5 +315,39 @@ func TestInitColor(t *testing.T) {
 	plain := &termPrompter{out: &b}
 	if q := plain.question("Network", "mainnet"); q != "Network [mainnet]: " {
 		t.Errorf("plain question %q", q)
+	}
+}
+
+// The database user: postgres by default, asked only before the database exists (owner, 2026-11-29)
+func TestInitDatabaseUser(t *testing.T) {
+	// network, signer, proxy, monitoring, host, port, P2P, data, user (bad, then good), write, bootstrap, start
+	dir, c := initProject(t, initSample)
+	p := &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "Stacks-User", "stacks", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if e := readEnv(t, dir); e["PG_USER"] != "stacks" || !strings.Contains(p.out.String(), `"Stacks-User": use lowercase letters`) {
+		t.Errorf("PG_USER %q:\n%s", e["PG_USER"], p.out.String())
+	}
+
+	// With an API database already there, it isn't asked and stays as it is
+	dir, c = initProject(t, initSample)
+	os.MkdirAll(filepath.Join(dir, "persistent-data", "mainnet", "postgres"), 0o755)
+	os.WriteFile(filepath.Join(dir, "persistent-data", "mainnet", "postgres", "PG_VERSION"), []byte("17\n"), 0o644)
+	p = &scripted{answers: []string{"", "n", "n", "n", "", "", "", "", "y", "genesis", "n"}}
+	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
+	}
+	if slices.ContainsFunc(p.asked, func(q string) bool { return strings.HasPrefix(q, "Database user") }) {
+		t.Errorf("asked with a database there: %q", p.asked)
+	}
+	if _, ok := readEnv(t, dir)["PG_USER"]; ok && readEnv(t, dir)["PG_USER"] != "postgres" {
+		t.Errorf("PG_USER changed: %q", readEnv(t, dir)["PG_USER"])
+	}
+
+	// From an answers file, a bad name fails
+	_, c = initProject(t, initSample)
+	if code, _ := runInit(c, defaultsPrompter{out: io.Discard}, map[string]string{"PG_USER": "bad name"}, false); code != 2 {
+		t.Errorf("bad PG_USER from answers: exit %d", code)
 	}
 }

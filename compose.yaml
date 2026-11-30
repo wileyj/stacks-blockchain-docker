@@ -90,6 +90,9 @@ services:
     profiles: [api]
     shm_size: ${PG_SHMSIZE:-256MB}
     environment:
+      ## The superuser initdb creates on a new database, so PG_USER needn't be postgres (owner, 2026-11-29);
+      ## the seed creates its database with the same user and password
+      - POSTGRES_USER=${PG_USER:-postgres}
       - POSTGRES_PASSWORD=${PG_PASSWORD:-postgres}
       - POSTGRES_DB=${PG_DATABASE:-postgres}
       ## Explicit: from PostgreSQL 18 the official images default to /var/lib/postgresql/18/docker, which
