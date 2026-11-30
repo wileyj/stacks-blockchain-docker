@@ -302,7 +302,10 @@ func runInit(c *Ctx, p Prompter, answers map[string]string, start bool) (int, er
 				return 2, err
 			}
 		}
-		if p.Confirm("Serve the API to other machines through the proxy (HTTP on port 80; HTTPS is the next question)?", slices.Contains(current, "proxy")) {
+		// Yes by default on a new install (owner, 2026-11-29); a re-run keeps what .env has, and --defaults
+		// stays at sample.env's profiles, publishing nothing it wasn't asked to
+		withProxy := slices.Contains(current, "proxy") || (c.Env == nil && !isDefaults(p))
+		if p.Confirm("Serve the API to other machines through the proxy (HTTP on port 80; HTTPS is the next question)?", withProxy) {
 			profiles = append(profiles, "proxy")
 			httpsFollowUp()
 		}

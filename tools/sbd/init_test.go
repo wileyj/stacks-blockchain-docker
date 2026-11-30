@@ -78,8 +78,8 @@ func readEnv(t *testing.T, dir string) map[string]string {
 func TestInitFreshInstall(t *testing.T) {
 	dir, c := initProject(t, "-")
 	host, port, _ := net.SplitHostPort(fakePeer(t, btcMagic["testnet"], "/Satoshi:25.1.0/", 35619, false))
-	// network, signer, proxy, HTTPS (default no), monitoring, BTC host, port, P2P reachable, data root, write, bootstrap, start now
-	p := &scripted{answers: []string{"testnet", "n", "y", "", "y", host, port, "", "", "y", "genesis", "n"}}
+	// network, signer, proxy (default yes on a new install), HTTPS (default no), monitoring, BTC host, port, P2P reachable, data root, write, bootstrap, start now
+	p := &scripted{answers: []string{"testnet", "n", "", "", "y", host, port, "", "", "y", "genesis", "n"}}
 	if code, err := runInit(c, p, map[string]string{}, false); code != 0 || err != nil {
 		t.Fatalf("exit %d: %v\n%s", code, err, p.out.String())
 	}
