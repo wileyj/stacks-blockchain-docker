@@ -204,8 +204,12 @@ func doctorRun(c *Ctx, args []string) (int, error) {
 			return 1, err
 		}
 	} else {
+		// Colored in a terminal: the level by severity, the check's name bold (owner, 2026-11-29)
+		on := colorOut(c.Out)
+		levelColor := map[string]string{"ok": ansiGreen, "warn": ansiYellow, "fail": ansiRed}
 		for _, ch := range checks {
-			fmt.Fprintf(c.Out, "%-4s  %-18s %s\n", strings.ToUpper(ch.Level), ch.What, ch.Detail)
+			level := paint(on, fmt.Sprintf("%-4s", strings.ToUpper(ch.Level)), ansiBold, levelColor[ch.Level])
+			fmt.Fprintf(c.Out, "%s  %s %s\n", level, paint(on, fmt.Sprintf("%-18s", ch.What), ansiBold), ch.Detail)
 		}
 	}
 	if failed {

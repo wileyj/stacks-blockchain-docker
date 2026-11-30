@@ -283,3 +283,31 @@ func TestInitProxyHTTPS(t *testing.T) {
 		}
 	}
 }
+
+// In a terminal, init styles its lines; without color they are plain (owner, 2026-11-29)
+func TestInitColor(t *testing.T) {
+	var b strings.Builder
+	p := &termPrompter{out: &b, color: true}
+	p.Say("sbd init: sets up .env")
+	p.Say("  WARNING: can't reach x:1")
+	p.Say("  x:8333 answers: /Satoshi:31.1.0/ at height 1")
+	p.Say("  Follow your own Bitcoin node")
+	p.Say("  COMPOSE_PROFILES=node,api")
+	p.Say("\nChanges to .env:")
+	want := ansiBold + "sbd init: sets up .env" + ansiReset + "\n" +
+		ansiYellow + "  WARNING: can't reach x:1" + ansiReset + "\n" +
+		ansiGreen + "  x:8333 answers: /Satoshi:31.1.0/ at height 1" + ansiReset + "\n" +
+		ansiDim + "  Follow your own Bitcoin node" + ansiReset + "\n" +
+		"  COMPOSE_PROFILES=node,api\n" +
+		"\n" + ansiBold + "Changes to .env:" + ansiReset + "\n"
+	if b.String() != want {
+		t.Errorf("got %q\nwant %q", b.String(), want)
+	}
+	if q := p.question("Run monitoring?", "y/N"); q != ansiBold+"Run monitoring?"+ansiReset+" "+ansiCyan+"[y/N]"+ansiReset+": " {
+		t.Errorf("question %q", q)
+	}
+	plain := &termPrompter{out: &b}
+	if q := plain.question("Network", "mainnet"); q != "Network [mainnet]: " {
+		t.Errorf("plain question %q", q)
+	}
+}

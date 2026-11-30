@@ -42,10 +42,21 @@ type Prompter interface {
 }
 
 type termPrompter struct {
-	in  *bufio.Reader
-	out io.Writer
-	fd  int
-	tty bool
+	in    *bufio.Reader
+	out   io.Writer
+	fd    int
+	tty   bool
+	color bool // stdout is a terminal, NO_COLOR unset, TERM not dumb (useColor)
+}
+
+func (p *termPrompter) style(s string, codes ...string) string { return paint(p.color, s, codes...) }
+
+// question renders "q [def]: " with the question bold and the default cyan.
+func (p *termPrompter) question(q, def string) string {
+	if def == "" {
+		return p.style(q, ansiBold) + ": "
+	}
+	return p.style(q, ansiBold) + " " + p.style("["+def+"]", ansiCyan) + ": "
 }
 
 func (p *termPrompter) line() string {
@@ -54,11 +65,7 @@ func (p *termPrompter) line() string {
 }
 
 func (p *termPrompter) Ask(q, def string) string {
-	if def != "" {
-		fmt.Fprintf(p.out, "%s [%s]: ", q, def)
-	} else {
-		fmt.Fprintf(p.out, "%s: ", q)
-	}
+	fmt.Fprint(p.out, p.question(q, def))
 	if v := p.line(); v != "" {
 		return v
 	}
@@ -66,7 +73,7 @@ func (p *termPrompter) Ask(q, def string) string {
 }
 
 func (p *termPrompter) Secret(q string) string {
-	fmt.Fprintf(p.out, "%s: ", q)
+	fmt.Fprint(p.out, p.question(q, ""))
 	if p.tty {
 		b, err := term.ReadPassword(p.fd)
 		fmt.Fprintln(p.out)
@@ -83,7 +90,7 @@ func (p *termPrompter) Confirm(q string, def bool) bool {
 		d = "Y/n"
 	}
 	for {
-		fmt.Fprintf(p.out, "%s [%s]: ", q, d)
+		fmt.Fprint(p.out, p.question(q, d))
 		switch strings.ToLower(p.line()) {
 		case "":
 			return def
@@ -95,7 +102,33 @@ func (p *termPrompter) Confirm(q string, def bool) bool {
 	}
 }
 
-func (p *termPrompter) Say(format string, a ...any) { fmt.Fprintf(p.out, format+"\n", a...) }
+// Say styles init's own lines by their shape: headers (unindented) bold, warnings yellow, failures red,
+// a peer that answers green, other indented notes dim; the values in "Changes to .env" stay plain.
+func (p *termPrompter) Say(format string, a ...any) {
+	s := fmt.Sprintf(format, a...)
+	if !p.color {
+		fmt.Fprintln(p.out, s)
+		return
+	}
+	lead := len(s) - len(strings.TrimLeft(s, "\n"))
+	body := s[lead:]
+	t := strings.TrimSpace(body)
+	switch {
+	case body == "":
+	case strings.HasPrefix(t, "FAIL"):
+		body = p.style(body, ansiRed)
+	case strings.HasPrefix(t, "WARNING") || strings.HasPrefix(t, "WARN"):
+		body = p.style(body, ansiYellow)
+	case strings.Contains(t, " answers: "):
+		body = p.style(body, ansiGreen)
+	case !strings.HasPrefix(body, " "):
+		body = p.style(body, ansiBold)
+	case envLineRe.MatchString(t) || strings.HasPrefix(t, "sbd env get") || strings.HasPrefix(t, "(created"):
+	default:
+		body = p.style(body, ansiDim)
+	}
+	fmt.Fprintln(p.out, s[:lead]+body)
+}
 
 type defaultsPrompter struct{ out io.Writer }
 
@@ -173,7 +206,8 @@ func initRun(c *Ctx, args []string) (int, error) {
 	case c.Yes || (*from != "" && !tty):
 		p = defaultsPrompter{out: c.Out}
 	case tty:
-		p = &termPrompter{in: bufio.NewReader(os.Stdin), out: c.Out, fd: fd, tty: true}
+		p = &termPrompter{in: bufio.NewReader(os.Stdin), out: c.Out, fd: fd, tty: true,
+			color: colorOut(c.Out)}
 	default:
 		return 2, usagef("init asks questions: run it in a terminal, or pass --yes (defaults) and/or --from answers.env")
 	}
@@ -516,7 +550,14 @@ func initNotes(p Prompter, st *initState, profiles []string, bootstrap string, d
 	p.Say("  API:        http://127.0.0.1:%s (this host only)", orDefault(st.get("STACKS_BLOCKCHAIN_API_PORT"), "3999"))
 	p.Say("  Node RPC:   http://127.0.0.1:%s/v2/info", orDefault(st.get("STACKS_CORE_RPC_PORT"), "20443"))
 	if slices.Contains(profiles, "proxy") {
-		p.Say("  Proxy:      http://<this host>:%s (the API, for other machines; terminate HTTPS in front of it)", orDefault(st.get("NGINX_PROXY_PORT"), "80"))
+		switch {
+		case st.get("PROXY_TLS") == "1" && st.get("PROXY_DOMAIN") != "":
+			p.Say("  Proxy:      https://%s (the API, for other machines; Let's Encrypt certificate)", st.get("PROXY_DOMAIN"))
+		case st.get("PROXY_TLS") == "1":
+			p.Say("  Proxy:      https://<this host>:%s (the API, for other machines; self-signed certificate)", orDefault(st.get("PROXY_HTTPS_PORT"), "443"))
+		default:
+			p.Say("  Proxy:      http://<this host>:%s (the API, for other machines)", orDefault(st.get("PROXY_HTTP_PORT"), "80"))
+		}
 	}
 	if slices.Contains(profiles, "monitoring") {
 		p.Say("  Grafana:    http://127.0.0.1:%s (user admin)", orDefault(st.get("GRAFANA_PORT"), "3000"))
