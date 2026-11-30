@@ -570,6 +570,38 @@ Passed after fixes. Node chainstate migration took seconds; API migrations 9.0 �
 | F14 | Migrate silently closed 3999/20443 (old layout: 0.0.0.0) | migrate sets `API_BIND_ADDR`/`RPC_BIND_ADDR=0.0.0.0` unless set |
 | F15 | `sbd update` took short names only | takes compose service names too |
 
+### Functional tests (refactor/16), mainnet — Linux x64, 2026-11-23 to 2026-11-29
+
+**Mode 2, a `manage.sh` user upgrading** (upstream `d2e558c`, core 4.0.1 / API 9.0.1, genesis sync for
+5 h to tip 30 654, hand-edited `num_neighbors = 24`) [V]: `sbd plan migrate` showed the stop, `COMPOSE_PROFILES`,
+`API_BIND_ADDR`/`RPC_BIND_ADDR=0.0.0.0`, the appended settings, obsolete keys and `config suggest --apply`;
+`sbd migrate` + `sbd start` resumed on the same data (tip 30 917 twenty minutes later), `num_neighbors`
+rendered, 3999/20443 on 0.0.0.0 as before. Then `sbd update --all` to 4.0.7 / 9.10.0: node schema migration
+about 0.1 s, API 30 migrations in 10.5 s (small database), both back at the tip and on to 1 681 331 later.
+The public Bitcoin peer refused connections for some minutes after each restart (known; not the upgrade).
+
+| # | Finding | Fix |
+|---|---|---|
+| F16 | `VERBOSE` (manage.sh only) not listed as obsolete | listed |
+| — | No way to move all pins at once | `sbd update --all`: sample.env's pins (tested set), newer pins kept, postgres left out |
+| — | `docker compose pull` fetches `nginx` for `postgres-local` (replicas 0 unless `POSTGRES_LOCAL=1`) | expected, about 20 MB, never started; left as is |
+
+**Mode 1, a new user** [in progress]: `sbd init` (no signer, proxy HTTP, monitoring, own bitcoind
+192.168.8.252), seed of snapshot 20261129 (278.4 + 101.9 GiB, about 110 MiB/s combined).
+
+| # | Finding | Fix |
+|---|---|---|
+| F17 | The signer's details and "Continue?" came after the proxy/monitoring/HTTPS questions, so the signer seemed asked twice; HTTPS after monitoring | each follow-up straight after its question |
+| F18 | After two "Use it anyway? n", the third unreachable Bitcoin peer was kept without asking | every failure asks; after three no's the previous peer is restored |
+| — | Proxy question defaulted to no | yes on a new install; a re-run keeps `.env`'s choice |
+| — | Plain text only | `init` and `doctor` in bold/colour in a terminal; parenthesised text plain; the Bitcoin-node advice yellow |
+| F19 | `init`'s notes showed the proxy from `NGINX_PROXY_PORT`, "terminate HTTPS in front of it" | `PROXY_HTTP_PORT`; HTTPS when `PROXY_TLS` |
+| — | "Run the seed now?" defaulted to no; the seed then asked "Replace … ?" on empty dirs | seed defaults to yes; the seed job asks only when there is data to replace |
+| F20 | A resumed download's progress counted only the new run's bytes (0.5% with 14 GiB on disk) | segments on disk count as done, and not as speed |
+| — | `init` runs the seed in the foreground: an SSH disconnect ends it | use tmux/screen; `sbd seed && sbd start` resumes (Range + `.parts`) |
+
+F12 confirmed on testnet 4.0.7: `sbd ui` 15 RPC log lines a minute (13 `/v2/info`, 2 `/v2/neighbors`), was 34.
+
 Noted for later: core 4.0.1 and 4.0.7 both log every RPC request at INFO (about 14 lines/min idle, from
 the API's poll and the healthcheck); rename `stacks-blockchain` → `stacks-core` (HANDOFF).
 
