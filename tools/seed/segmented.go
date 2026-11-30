@@ -62,6 +62,15 @@ func (d *Downloader) fetchSegmented(ctx context.Context, url, dest string, p *Pr
 			return "", err
 		}
 	}
+	var have int64
+	for i, ok := range done {
+		if ok {
+			start, end := span(i)
+			have += end - start
+		}
+	}
+	p.Resumed.Store(have)
+	p.Done.Store(have)
 
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)

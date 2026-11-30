@@ -27,9 +27,10 @@ type Downloader struct {
 
 // Progress counts bytes for the progress reporter.
 type Progress struct {
-	Name  string
-	Total int64
-	Done  atomic.Int64
+	Name    string
+	Total   int64
+	Done    atomic.Int64
+	Resumed atomic.Int64 // bytes already on disk from an earlier run: counted in Done, not in the rate
 }
 
 // RemoteSize returns a file's size from a 1-byte ranged GET: archive.hiro.so answers HEAD with 403
@@ -127,6 +128,7 @@ func (d *Downloader) fetchOnce(ctx context.Context, url, dest string, p *Progres
 	if err != nil {
 		return "", err
 	}
+	p.Resumed.Store(have)
 	p.Done.Store(have)
 	if p.Total > 0 && have == p.Total {
 		return hex.EncodeToString(h.Sum(nil)), nil
@@ -213,6 +215,11 @@ func Report(done <-chan struct{}, interval time.Duration, files ...*Progress) {
 				n := p.Done.Load()
 				if p.Total > 0 && n >= p.Total && last[i] >= p.Total {
 					continue // finished and already reported at 100%
+				}
+				// Found 2026-11-29: a resumed download showed only this run's bytes, and would show the
+				// earlier run's as speed
+				if r := p.Resumed.Load(); last[i] < r {
+					last[i] = r
 				}
 				rate := float64(n-last[i]) / interval.Seconds()
 				last[i] = n
