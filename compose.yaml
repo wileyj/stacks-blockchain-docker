@@ -526,6 +526,13 @@ services:
       - -c
       - |
         [ -n "$${GF_SECURITY_ADMIN_PASSWORD}" ] || { echo "grafana: set GRAFANA_ADMIN_PASSWORD in .env (or MONITORING_GRAFANA=0)" >&2; exit 1; }
+        ## Grafana applies the password only when it creates its database; .env wins on every start after
+        ## that too (owner, 2026-12-03: a reused volume kept an earlier install's password). Via stdin, so
+        ## the password isn't in the process list
+        if [ -f /var/lib/grafana/grafana.db ]; then
+          printf '%s\n' "$${GF_SECURITY_ADMIN_PASSWORD}" | grafana cli --homepath /usr/share/grafana admin reset-admin-password --password-from-stdin >/dev/null 2>&1 \
+            || echo "grafana: couldn't apply GRAFANA_ADMIN_PASSWORD to the existing database" >&2
+        fi
         exec /run.sh
     volumes:
       - ./conf/monitoring/grafana/provisioning:/etc/grafana/provisioning:ro

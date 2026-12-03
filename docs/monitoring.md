@@ -16,7 +16,7 @@ Then `docker compose up -d` (or `sbd start --with monitoring`; `sbd init` sets t
 
 | | Address | |
 |---|---|---|
-| Grafana | http://127.0.0.1:3000 | user `admin` |
+| Grafana | http://127.0.0.1:3000 | user `admin`, password `GRAFANA_ADMIN_PASSWORD` (applied on every start) |
 | Prometheus | http://127.0.0.1:9090 | targets and alerts |
 
 Both are only reachable from this host. From another machine, use an SSH tunnel:
