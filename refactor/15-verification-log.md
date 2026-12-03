@@ -610,7 +610,17 @@ and `sbd stop` + `docker compose up -d` (the same nine containers on the same da
 | F24 | Grafana refused `.env`'s password: the `grafana-data` volume (shared by every checkout) kept the testnet run's | the password applies on every start; Prometheus, Grafana and proxy volumes per network |
 | — | POX panel said "waiting until the node is synced" at the tip after a start | PoX fetched on the first synced poll; while behind, "shown once the node has caught up" |
 | — | HOST disk/memory as raw amounts, disk as free and memory as used | both "% used" first, coloured from 85%/95%, then the amounts |
-| — | `PG_USER` other than postgres failed when syncing from scratch (no `POSTGRES_USER`) | passed to postgres; `sbd init` asks for it before the database exists. To verify end to end on testnet |
+| — | `PG_USER` other than postgres failed when syncing from scratch (no `POSTGRES_USER`) | passed to postgres; `sbd init` asks for it before the database exists. Verified below |
+| F22b | The F22 fix counted every unreadable dir as data: after `sbd reset` (postgres's dir empty, still 0700) `init` skipped the user and the password, and the database got postgres/postgres | an unreadable dir counts as data only with subdirectories (link count); Windows keeps "data" |
+| F25 | One TLS handshake timeout to the archive's storage ended a testnet seed: only downloads retried | the listing, checksum and size requests retry too (a 4xx doesn't) |
+| F26 | The seed never compared free space with its needs: a short disk failed after an hour of retries, or hours into the restore | per-filesystem estimate before downloading (downloads left + restored data by measured ratios); refuses when short (`--force`), warns within 20%; a full disk ends a download at once |
+
+**`PG_USER=stacks` on testnet [V, 2026-12-03]** (`/stacks/docker/testnet/new`, `sbd reset`, new `.env` from
+`sbd init`, user `stacks`, generated password): from a snapshot, the database has the role `stacks` only
+(no `postgres`), the API serves with it; from scratch (`sbd reset`, `sbd start`), postgres creates `stacks`
+only, `postgres` logins fail, and the API connects with it and creates its schema (59 tables) while
+stacks-core syncs. `pg-upgrade --dry-run` stops at "already PostgreSQL 17" before logging in, so a real
+major upgrade with a non-default user is not exercised (it tries `PG_USER`, then `postgres`).
 | — | `BTC_RPC_USER`/`PASS` unneeded for a follower | removed; a miner sets them in `Config.overrides.toml` |
 
 F12 confirmed on testnet 4.0.7: `sbd ui` 15 RPC log lines a minute (13 `/v2/info`, 2 `/v2/neighbors`), was 34.
