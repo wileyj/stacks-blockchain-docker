@@ -28,3 +28,6 @@ func diskSpace(path string) (free, total uint64, id string, err error) {
 	}
 	return free, total, strings.ToLower(filepath.VolumeName(path)), nil
 }
+
+// hasSubdirs: Windows has no link count for dirs; a dir sbd can't read counts as having data.
+func hasSubdirs(string) bool { return true }

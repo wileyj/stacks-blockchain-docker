@@ -60,13 +60,15 @@ func existingAncestor(path string) string {
 	}
 }
 
-// A dir that can't be read counts as having data (found 2026-12-03): postgres makes its data dir 0700
-// for its own user, so the API's database was taken for missing, and init would have generated a new
-// PG_PASSWORD for it. Only a container creates a dir this user can't read.
+// A dir sbd can't read is judged by its subdirectories (found 2026-12-03): postgres makes its data dir
+// 0700 for its own user, so the API's database was taken for missing. Counting every unreadable dir as
+// data was wrong too: sbd reset leaves that dir empty but still 0700, and init then skipped the
+// database user and the generated password. A postgres data dir always has subdirectories (base,
+// global, pg_wal); an emptied one has none.
 func hasData(dir string) bool {
 	entries, err := os.ReadDir(dir)
 	if errors.Is(err, fs.ErrPermission) {
-		return true
+		return hasSubdirs(dir)
 	}
 	return err == nil && len(entries) > 0
 }

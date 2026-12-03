@@ -25,3 +25,13 @@ func diskSpace(path string) (free, total uint64, id string, err error) {
 	}
 	return uint64(fs.Bavail) * uint64(fs.Bsize), uint64(fs.Blocks) * uint64(fs.Bsize), fmt.Sprint(st.Dev), nil
 }
+
+// hasSubdirs tells from the link count, which needs no read permission: a dir has 2 links plus one per
+// subdirectory. Unknown counts as yes.
+func hasSubdirs(dir string) bool {
+	var st syscall.Stat_t
+	if syscall.Stat(dir, &st) != nil {
+		return true
+	}
+	return st.Nlink > 2
+}

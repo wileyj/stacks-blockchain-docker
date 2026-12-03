@@ -494,11 +494,17 @@ func TestHasDataUnreadable(t *testing.T) {
 	}
 	dir := filepath.Join(t.TempDir(), "postgres")
 	os.Mkdir(dir, 0o700)
+	os.Chmod(dir, 0o000)
+	if hasData(dir) {
+		t.Error("an unreadable but empty dir (after sbd reset) has no data")
+	}
+	os.Chmod(dir, 0o700)
+	os.Mkdir(filepath.Join(dir, "base"), 0o700)
 	os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o644)
 	os.Chmod(dir, 0o000)
 	defer os.Chmod(dir, 0o700)
 	if !hasData(dir) {
-		t.Error("an unreadable data dir counts as having data")
+		t.Error("an unreadable postgres data dir (with subdirectories) has data")
 	}
 	if hasData(filepath.Join(t.TempDir(), "missing")) {
 		t.Error("a missing dir has no data")
