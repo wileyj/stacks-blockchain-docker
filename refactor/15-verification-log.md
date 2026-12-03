@@ -621,6 +621,16 @@ and `sbd stop` + `docker compose up -d` (the same nine containers on the same da
 only, `postgres` logins fail, and the API connects with it and creates its schema (59 tables) while
 stacks-core syncs. `pg-upgrade --dry-run` stops at "already PostgreSQL 17" before logging in, so a real
 major upgrade with a non-default user is not exercised (it tries `PG_USER`, then `postgres`).
+
+**Epoch 4.1 hard fork (stacks-core 4.1.0, SIP-046) [V, testnet, 2026-12-03]:** a testnet sync from scratch on
+4.0.7 had 0 outbound peers and stopped at its first anchor block (burn 900, "missing affirmed anchor
+stacks block", 248 times); the API never served HTTP (`/v2/pox`: "No such chain tip") and turned
+unhealthy. Testnet had activated Epoch 4.1 at burn 45,300 (its peers on 4.1.0, peer version 0xfacade11);
+mainnet activates at Bitcoin block 979,500 (about 2026-12-09). Pins moved to stacks-core and signer 4.1.0
+and API 9.10.2 (9.10.1+ required to decode blocks after the fork); templates regenerated from the 4.1.0
+tag (testnet's 4.1 epoch at 45,300); metrics bound to 0.0.0.0 always (the 4.1.0 samples use 127.0.0.1). The
+same sync on 4.1.0: 15 outbound peers, past the anchor block with no stalls, Stacks tip 619 at burn 1,631
+within the hour, the API healthy and level.
 | — | `BTC_RPC_USER`/`PASS` unneeded for a follower | removed; a miner sets them in `Config.overrides.toml` |
 
 F12 confirmed on testnet 4.0.7: `sbd ui` 15 RPC log lines a minute (13 `/v2/info`, 2 `/v2/neighbors`), was 34.
