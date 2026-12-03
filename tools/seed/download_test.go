@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -268,5 +269,38 @@ func TestReportRateAfterResume(t *testing.T) {
 	out, _ := io.ReadAll(r)
 	if !strings.Contains(string(out), "510.0 MiB / 1.0 GiB  49.8%") || !strings.Contains(string(out), "100.0 MiB/s") {
 		t.Errorf("report: %s", out)
+	}
+}
+
+// The small requests before a download retry like the download (found 2026-12-03: one TLS handshake
+// timeout ended a seed); a 4xx doesn't
+func TestSmallRequestsRetry(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/missing":
+			http.NotFound(w, r)
+		case calls.Add(1) <= 2:
+			w.WriteHeader(http.StatusServiceUnavailable)
+		case r.Header.Get("Range") != "":
+			w.Header().Set("Content-Range", "bytes 0-0/1234")
+			w.WriteHeader(http.StatusPartialContent)
+		default:
+			fmt.Fprint(w, "listing")
+		}
+	}))
+	defer srv.Close()
+	d := downloader()
+	d.Backoff = time.Millisecond
+	if size, ranges, err := d.RemoteSize(context.Background(), srv.URL+"/a"); err != nil || size != 1234 || !ranges || calls.Load() != 3 {
+		t.Errorf("size probe: %d %v %v after %d calls", size, ranges, err, calls.Load())
+	}
+	calls.Store(0)
+	if body, err := get(context.Background(), d, srv.URL+"/list"); err != nil || body != "listing" || calls.Load() != 3 {
+		t.Errorf("listing: %q %v after %d calls", body, err, calls.Load())
+	}
+	calls.Store(0)
+	if _, err := get(context.Background(), d, srv.URL+"/missing"); err == nil || !errors.Is(err, errPermanent) || calls.Load() != 0 {
+		t.Errorf("a 404 isn't retried: %v after %d calls", err, calls.Load())
 	}
 }

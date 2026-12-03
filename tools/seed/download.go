@@ -37,6 +37,39 @@ type Progress struct {
 // (pre-signed redirects), so Content-Length from HEAD is unusable (refactor/09 D53). ranges reports
 // whether the server honours Range requests (needed for resuming and parallel downloads).
 func (d *Downloader) RemoteSize(ctx context.Context, url string) (size int64, ranges bool, err error) {
+	err = d.retry(ctx, url, func() error {
+		var e error
+		size, ranges, e = d.remoteSizeOnce(ctx, url)
+		return e
+	})
+	return size, ranges, err
+}
+
+// retry runs a small request (a listing, a checksum, a size probe) like a download chunk: up to
+// Attempts times with a doubling backoff (at most a minute), except for errPermanent or a cancel.
+// Found 2026-12-03: one TLS handshake timeout to the archive ended a seed before it downloaded.
+func (d *Downloader) retry(ctx context.Context, what string, fn func() error) error {
+	backoff, attempts := d.Backoff, max(d.Attempts, 1)
+	var err error
+	for attempt := 1; attempt <= attempts; attempt++ {
+		if err = fn(); err == nil || ctx.Err() != nil || errors.Is(err, errPermanent) {
+			return err
+		}
+		if attempt == attempts {
+			break
+		}
+		fmt.Fprintf(os.Stderr, "seed: %v (attempt %d/%d, retrying in %s)\n", err, attempt, attempts, backoff)
+		select {
+		case <-time.After(backoff):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		backoff = min(backoff*2, time.Minute)
+	}
+	return fmt.Errorf("giving up after %d attempts: %w", attempts, err)
+}
+
+func (d *Downloader) remoteSizeOnce(ctx context.Context, url string) (size int64, ranges bool, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return 0, false, err
@@ -58,7 +91,7 @@ func (d *Downloader) RemoteSize(ctx context.Context, url string) (size int64, ra
 	case http.StatusOK:
 		return resp.ContentLength, false, nil
 	}
-	return 0, false, fmt.Errorf("%s: HTTP %s", url, resp.Status)
+	return 0, false, httpError(url, resp)
 }
 
 // Checksum reads a published .sha256 file ("<hex>  <name>").
@@ -115,6 +148,14 @@ func (d *Downloader) Fetch(ctx context.Context, url, dest string, p *Progress) (
 }
 
 var errPermanent = errors.New("permanent")
+
+// httpError is an unexpected status: a 4xx won't change on a retry, a 5xx may.
+func httpError(url string, resp *http.Response) error {
+	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+		return fmt.Errorf("%w: %s: HTTP %s", errPermanent, url, resp.Status)
+	}
+	return fmt.Errorf("%s: HTTP %s", url, resp.Status)
+}
 
 func (d *Downloader) fetchOnce(ctx context.Context, url, dest string, p *Progress) (string, error) {
 	f, err := os.OpenFile(dest, os.O_RDWR|os.O_CREATE, 0o644)

@@ -467,6 +467,16 @@ func both(ctx context.Context, a, b func(context.Context) error) error {
 }
 
 func get(ctx context.Context, d *Downloader, url string) (string, error) {
+	var body string
+	err := d.retry(ctx, url, func() error {
+		var e error
+		body, e = getOnce(ctx, d, url)
+		return e
+	})
+	return body, err
+}
+
+func getOnce(ctx context.Context, d *Downloader, url string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -477,7 +487,7 @@ func get(ctx context.Context, d *Downloader, url string) (string, error) {
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("%s: HTTP %s", url, resp.Status)
+		return "", httpError(url, resp)
 	}
 	var b strings.Builder
 	_, err = bufio.NewReader(resp.Body).WriteTo(&b)
