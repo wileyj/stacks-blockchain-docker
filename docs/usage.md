@@ -139,7 +139,8 @@ built in the background (`docker compose logs -f build-indexes`). Until it's don
 are slow, and **don't run `VACUUM` or `ANALYZE` on `nft_events`**: that cancels the build and it starts
 over.
 
-`scripts/seed-chainstate.sh` runs the same job.
+Before downloading, the seed checks there's room for the downloads and the restored data, and stops if
+there isn't (`--force` tries anyway). `scripts/seed-chainstate.sh` runs the same job.
 
 ## Upgrade postgres to a new major
 

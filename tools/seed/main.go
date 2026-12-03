@@ -2,7 +2,7 @@
 // as the compose `seed` job, so the host needs nothing but Docker:
 //
 //	docker compose --profile '*' down
-//	docker compose run --rm seed [--dry-run] [--yes] [--keep-downloads] [--chainstate F --pgdump F]
+//	docker compose run --rm seed [--dry-run] [--yes] [--keep-downloads] [--force] [--chainstate F --pgdump F]
 //
 // Order: refuse while the stack is up -> select the snapshot (refactor/11 Q24) -> confirm -> download
 // both files in parallel, hashing while writing (resumable) -> extract the chainstate and restore the
@@ -74,6 +74,7 @@ func main() {
 
 type options struct {
 	yes, dryRun, keep   bool
+	force               bool // seed even when the space check finds too little room
 	chainFile, dumpFile string
 	deferIdx            listFlag
 }
@@ -90,6 +91,7 @@ func runSeed(ctx context.Context, args []string, getenv func(string) string) err
 	fs.BoolVar(&o.yes, "yes", false, "don't ask before replacing the existing data (CONFIRM=yes does the same)")
 	fs.BoolVar(&o.dryRun, "dry-run", false, "select the snapshot and print the plan; change nothing")
 	fs.BoolVar(&o.keep, "keep-downloads", false, "keep the archives this run downloaded")
+	fs.BoolVar(&o.force, "force", false, "seed even when the space check finds too little room")
 	fs.StringVar(&o.chainFile, "chainstate", "", "local chainstate archive in the download dir (with --pgdump)")
 	fs.StringVar(&o.dumpFile, "pgdump", "", "local API dump in the download dir (with --chainstate)")
 	fs.Var(&o.deferIdx, "defer-index", "build this API index after the stack starts instead of during the restore (repeatable; SEED_DEFER_INDEXES=a,b)")
@@ -152,6 +154,18 @@ func runSeed(ctx context.Context, args []string, getenv func(string) string) err
 	// only adds data, so it goes ahead after showing the plan
 	chainHas, pgHas := hasData(chainDir), hasData(pgDir)
 	printPlan(chain, dump, chainHas || pgHas)
+	lines, short, tight := checkSpace(planSpace(network, chain, dump, deviceOf), free)
+	for _, l := range lines {
+		fmt.Println("seed:   " + l)
+	}
+	switch {
+	case short && !o.force && !o.dryRun:
+		return refuse("not enough free space for this seed (estimates above): free some space, or point SEED_DOWNLOAD_DIR / DATA_ROOT at a larger disk; --force tries anyway")
+	case short:
+		fmt.Println("seed: WARNING: not enough free space by the estimates above")
+	case tight:
+		fmt.Println("seed: WARNING: little room to spare by the estimates above (they are approximate)")
+	}
 	if o.dryRun {
 		fmt.Println("seed: dry run, nothing was changed")
 		return nil

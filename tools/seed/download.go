@@ -52,7 +52,7 @@ func (d *Downloader) retry(ctx context.Context, what string, fn func() error) er
 	backoff, attempts := d.Backoff, max(d.Attempts, 1)
 	var err error
 	for attempt := 1; attempt <= attempts; attempt++ {
-		if err = fn(); err == nil || ctx.Err() != nil || errors.Is(err, errPermanent) {
+		if err = fn(); err == nil || ctx.Err() != nil || (errors.Is(err, errPermanent) || noSpace(err)) {
 			return err
 		}
 		if attempt == attempts {
@@ -132,7 +132,7 @@ func (d *Downloader) Fetch(ctx context.Context, url, dest string, p *Progress) (
 		if err == nil {
 			return sum, nil
 		}
-		if ctx.Err() != nil || errors.Is(err, errPermanent) {
+		if ctx.Err() != nil || (errors.Is(err, errPermanent) || noSpace(err)) {
 			return "", err
 		}
 		lastErr = err

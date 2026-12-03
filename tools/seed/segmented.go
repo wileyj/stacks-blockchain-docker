@@ -152,7 +152,7 @@ func (d *Downloader) fetchChunk(ctx context.Context, url string, f *os.File, sta
 			return nil
 		}
 		p.Done.Add(-written) // counted again on the retry
-		if ctx.Err() != nil || errors.Is(err, errPermanent) {
+		if ctx.Err() != nil || (errors.Is(err, errPermanent) || noSpace(err)) {
 			return err
 		}
 		select {
