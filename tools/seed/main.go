@@ -246,9 +246,7 @@ func (f *fileJob) obtain(ctx context.Context, d *Downloader) error {
 		fmt.Printf("seed: verifying %s\n", f.name)
 		got, err = HashFile(f.path, p)
 	} else {
-		if _, statErr := os.Stat(f.path); errors.Is(statErr, os.ErrNotExist) {
-			f.downloaded = true
-		}
+		f.downloaded = ownDownload(f.path, f.size)
 		got, err = d.Fetch(ctx, f.url, f.path, p)
 	}
 	if err != nil {
@@ -269,6 +267,21 @@ func (f *fileJob) obtain(ctx context.Context, d *Downloader) error {
 		}
 	}
 	return nil
+}
+
+// ownDownload reports whether the archive at path is this seed's to delete after a successful seed:
+// one it starts, or one an earlier run left unfinished (a .parts record, or short of its size; found
+// 2026-12-03: a resumed download was kept, 381 GB). A complete file without a .parts record was kept
+// with --keep-downloads or put there by the user, and stays.
+func ownDownload(path string, size int64) bool {
+	fi, err := os.Stat(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return true
+	}
+	if _, err := os.Stat(path + ".parts"); err == nil {
+		return true
+	}
+	return err == nil && size > 0 && fi.Size() < size
 }
 
 // sumPath is <archive without its extension>.sha256, the archive's own naming.

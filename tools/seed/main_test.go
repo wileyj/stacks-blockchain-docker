@@ -102,3 +102,24 @@ func TestHasData(t *testing.T) {
 		t.Error("a file is data")
 	}
 }
+
+// A download this seed started, or an earlier run left unfinished, is its to delete (found 2026-12-03)
+func TestOwnDownload(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "a.tar.zst")
+	if !ownDownload(f, 10) {
+		t.Error("a new download")
+	}
+	os.WriteFile(f, make([]byte, 4), 0o644)
+	if !ownDownload(f, 10) {
+		t.Error("a partial single-stream download")
+	}
+	os.WriteFile(f, make([]byte, 10), 0o644)
+	if ownDownload(f, 10) {
+		t.Error("a complete file without a parts record is the user's (or --keep-downloads)")
+	}
+	os.WriteFile(f+".parts", []byte{1, 0}, 0o644)
+	if !ownDownload(f, 10) {
+		t.Error("a segmented download resumed from a parts record")
+	}
+}
