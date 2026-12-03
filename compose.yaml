@@ -550,11 +550,17 @@ services:
 
 ## Monitoring data is disposable (metrics, dashboards state), so it uses named volumes rather than
 ## DATA_ROOT; `docker compose down -v` removes it
+## One set per network (owner, 2026-12-03): a host that runs mainnet and testnet in turn keeps each
+## network's metrics, Grafana state and certificates apart, instead of mixing them in one store
 volumes:
   prometheus-data:
+    name: stacks-blockchain-docker_prometheus-data-${NETWORK:-mainnet}
   grafana-data:
+    name: stacks-blockchain-docker_grafana-data-${NETWORK:-mainnet}
   proxy-data:
+    name: stacks-blockchain-docker_proxy-data-${NETWORK:-mainnet}
   proxy-config:
+    name: stacks-blockchain-docker_proxy-config-${NETWORK:-mainnet}
 
 networks:
   default:

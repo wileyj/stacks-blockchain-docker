@@ -76,5 +76,8 @@ alert is firing.
 
 Use `0` and `1`, not `true` and `false`.
 
+Mainnet and testnet keep separate metrics and Grafana settings, so a host that runs one and then the
+other shows each network's own history. `docker compose down -v` deletes them, for the network in
+`.env`.
+
 On Docker Desktop, the host figures describe Docker's virtual machine, not your computer.
-`docker compose down -v` deletes the stored metrics and Grafana's settings.
