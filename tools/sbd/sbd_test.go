@@ -486,3 +486,21 @@ func TestMigrateStopsTheOldStack(t *testing.T) {
 		t.Errorf("nothing old running, nothing to stop:\n%s", out)
 	}
 }
+
+// A data dir a container made private still has data (found 2026-12-03)
+func TestHasDataUnreadable(t *testing.T) {
+	if os.Getuid() == 0 {
+		t.Skip("root reads every dir")
+	}
+	dir := filepath.Join(t.TempDir(), "postgres")
+	os.Mkdir(dir, 0o700)
+	os.WriteFile(filepath.Join(dir, "PG_VERSION"), []byte("17\n"), 0o644)
+	os.Chmod(dir, 0o000)
+	defer os.Chmod(dir, 0o700)
+	if !hasData(dir) {
+		t.Error("an unreadable data dir counts as having data")
+	}
+	if hasData(filepath.Join(t.TempDir(), "missing")) {
+		t.Error("a missing dir has no data")
+	}
+}

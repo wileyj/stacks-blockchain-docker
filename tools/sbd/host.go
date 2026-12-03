@@ -2,7 +2,9 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -58,8 +60,14 @@ func existingAncestor(path string) string {
 	}
 }
 
+// A dir that can't be read counts as having data (found 2026-12-03): postgres makes its data dir 0700
+// for its own user, so the API's database was taken for missing, and init would have generated a new
+// PG_PASSWORD for it. Only a container creates a dir this user can't read.
 func hasData(dir string) bool {
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, fs.ErrPermission) {
+		return true
+	}
 	return err == nil && len(entries) > 0
 }
 
