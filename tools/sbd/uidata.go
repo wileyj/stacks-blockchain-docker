@@ -675,6 +675,22 @@ func stx(ustx uint64) string {
 	return commas(int64(v)) + " STX"
 }
 
+// usedPct is the share of whole that is used, rounded down, and its level: warn from 85%, bad from
+// 95% (the monitoring alert HostDiskSpaceLow fires under 10% free).
+func usedPct(used, whole uint64) (int, int) {
+	if whole == 0 {
+		return 0, lvOK
+	}
+	pct := int(used * 100 / whole)
+	switch {
+	case pct >= 95:
+		return pct, lvBad
+	case pct >= 85:
+		return pct, lvWarn
+	}
+	return pct, lvOK
+}
+
 // ofIEC prints a part of a whole in the whole's binary unit, the unit once: "439.7 free of 491.9 GiB".
 func ofIEC(part, whole uint64, word string) string {
 	v, i := float64(whole), -1

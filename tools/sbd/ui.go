@@ -841,14 +841,19 @@ func (m *uiModel) hostLines() []string {
 	h := m.host
 	var l []string
 	// Free space on the filesystem(s) holding the chainstate and the API database (not their size)
+	// "84% used · 345.0 free of 2.0 TiB": the share first, coloured as it fills, then the free space,
+	// which is what decides whether a seed or the next months fit (owner, 2026-12-03)
 	for _, d := range h.Disks {
-		l = append(l, fmt.Sprintf("%-7s %s", d.Label, ofIEC(d.Free, d.Total, "free")))
+		pct, lv := usedPct(d.Total-d.Free, d.Total)
+		l = append(l, fmt.Sprintf("%-7s %s · %s", d.Label, level(fmt.Sprintf("%d%% used", pct), lv), ofIEC(d.Free, d.Total, "free")))
 	}
 	if h.Load != "" {
 		l = append(l, "load    "+h.Load)
 	}
 	if h.MemTotal > 0 {
-		l = append(l, "memory  "+ofIEC(h.MemTotal-h.MemAvail, h.MemTotal, "used"))
+		used := h.MemTotal - h.MemAvail
+		pct, lv := usedPct(used, h.MemTotal)
+		l = append(l, "memory  "+level(fmt.Sprintf("%d%% used", pct), lv)+" · "+strings.Replace(ofIEC(used, h.MemTotal, "used"), " used of ", " of ", 1))
 	}
 	cpu := m.cpuHist.values()
 	if len(cpu) > 0 {
@@ -959,8 +964,8 @@ func (m *uiModel) helpLines() []string {
 		"  l  logs       full-screen log: l next service, w warnings only, esc back",
 		"  q  quit       the stack keeps running",
 		"",
-		"HOST disk: free space on the filesystem with the chainstate and the API",
-		"database (chain and db when they're on different ones), not their size.",
+		"HOST disk: how full the filesystem with the chainstate and the API database is",
+		"(chain and db when they're on different ones), and its free space; not their size.",
 		"HOST cpu and blocks: the last hour in bars of 2.5 min (node CPU averaged; new",
 		"blocks counted, so an empty bar is a stall); dots are minutes not seen yet.",
 		"",

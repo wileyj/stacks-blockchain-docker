@@ -326,7 +326,7 @@ func TestRenderFits(t *testing.T) {
 	m.w, m.h = 80, 24
 	out := m.render()
 	for _, want := range []string{"sbd ui · mainnet · node,api,monitoring", "stacks-blockchain ", "healthy", "3.0 GiB", "42.0M/118.0M",
-		"9,449,931", "synced ✔ latest block 12s ago", "block 28m00s ago", "lag 0", "6 out, 0 in", "disk    1.3 free of 2.0 TiB", "memory  34.0 used of 64.0 GiB", "q quit",
+		"9,449,931", "synced ✔ latest block 12s ago", "block 28m00s ago", "lag 0", "6 out, 0 in", "disk    35% used · 1.3 free of 2.0 TiB", "memory  53% used · 34.0 of 64.0 GiB", "q quit",
 		"── PROBLEMS", "stacks-signer exited with code 1", "cycle   147, reward phase · 148 starts in 1,634 blocks (~11d8h)",
 		"stacked 513.9M STX · 148 so far 453.1M STX · minimum 50,000 STX", "signed  27 signatures on block 9,449,931 (35 signers in cycle 147)"} {
 		if !strings.Contains(out, want) {
@@ -641,5 +641,17 @@ func TestHostGraphsAlign(t *testing.T) {
 	}
 	if len(widths) != 2 || widths[0] != graphWidth || widths[1] != graphWidth {
 		t.Errorf("graph widths %v, want both %d", widths, graphWidth)
+	}
+}
+
+// The share used, coloured from 85% and 95% (owner, 2026-12-03)
+func TestUsedPct(t *testing.T) {
+	for _, tc := range []struct {
+		used, whole uint64
+		pct, lv     int
+	}{{0, 0, 0, lvOK}, {12, 100, 12, lvOK}, {849, 1000, 84, lvOK}, {85, 100, 85, lvWarn}, {949, 1000, 94, lvWarn}, {95, 100, 95, lvBad}, {100, 100, 100, lvBad}} {
+		if pct, lv := usedPct(tc.used, tc.whole); pct != tc.pct || lv != tc.lv {
+			t.Errorf("usedPct(%d, %d) = %d, %d; want %d, %d", tc.used, tc.whole, pct, lv, tc.pct, tc.lv)
+		}
 	}
 }
