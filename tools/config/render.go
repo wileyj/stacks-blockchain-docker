@@ -208,9 +208,9 @@ func RenderNode(tmpl, overrides []byte, s Settings, source string) ([]byte, erro
 	delete(burn, "username")
 	delete(burn, "password")
 	setString(conn, "auth_token", s.AuthToken)
-	if s.NodeMetricsPort != "" {
-		node["prometheus_bind"] = "0.0.0.0:" + s.NodeMetricsPort
-	}
+	// Always: stacks-core 4.1.0's samples bind metrics to 127.0.0.1, which inside the container only the
+	// node itself can reach (Prometheus and the published port can't)
+	node["prometheus_bind"] = "0.0.0.0:" + orDefault(s.NodeMetricsPort, "9153")
 	node["stacker"] = s.Profiles["signer"]
 	// compose publishes these ports and the API and signer call the RPC port: the node must listen on them
 	node["rpc_bind"] = "0.0.0.0:" + s.CoreRPCPort

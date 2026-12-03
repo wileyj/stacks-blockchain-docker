@@ -288,3 +288,17 @@ func TestRunSignerFileMode(t *testing.T) {
 		t.Errorf("Signer.toml holds the private key: mode %v, want 0600", fi.Mode().Perm())
 	}
 }
+
+// Metrics listen on every interface in the container, even without NODE_METRICS_PORT: the upstream
+// samples (4.1.0) bind 127.0.0.1, which Prometheus can't reach
+func TestMetricsBind(t *testing.T) {
+	kv := baseEnv("mainnet", "node,api")
+	delete(kv, "NODE_METRICS_PORT")
+	if got := renderNode(t, kv, "")["node"].(map[string]any)["prometheus_bind"]; got != "0.0.0.0:9153" {
+		t.Errorf("default: %v", got)
+	}
+	kv["NODE_METRICS_PORT"] = "19153"
+	if got := renderNode(t, kv, "")["node"].(map[string]any)["prometheus_bind"]; got != "0.0.0.0:19153" {
+		t.Errorf("set: %v", got)
+	}
+}

@@ -36,7 +36,7 @@ To update just the API or the signer, and leave the rest running:
 docker compose pull stacks-blockchain-api
 docker compose run --rm config
 docker compose up -d --no-deps --force-recreate stacks-blockchain-api
-# sbd: sbd update stacks-blockchain-api --version 9.10.0
+# sbd: sbd update stacks-blockchain-api --version 9.10.2
 ```
 
 While the API restarts, the node waits, then catches up. `sbd update` works on a running service:
