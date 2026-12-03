@@ -182,6 +182,15 @@ func poll(p *tea.Program, c *Ctx, refresh <-chan struct{}, done <-chan struct{})
 			}
 			_, lv := syncStatus(ci, time.Now())
 			synced = lv == lvOK
+			// Synced with no PoX yet (the first poll after a start, which can't know it's synced until
+			// now): ask right away instead of a poll later (owner, 2026-12-03: "waiting" showed at the tip)
+			if synced && pox == nil && !ci.PoxFetched {
+				if again := fetchChain(client, endpoint(svcs, "stacks-blockchain", rpcPort), "", "", signers,
+					chainOpts{Pox: true}); again.PoxFetched {
+					pox, poxSigners, poxBurn = again.Pox, again.Signers, again.Burn
+					ci.Pox, ci.Signers, ci.PoxSkipped = pox, poxSigners, false
+				}
+			}
 			p.Send(chainMsg{ci, time.Now()})
 			if withSigner {
 				p.Send(signerMsg{fetchSigner(client, endpoint(svcs, "stacks-signer", signerPort)), time.Now()})
@@ -917,7 +926,7 @@ func (m *uiModel) poxLines() []string {
 	ci := m.chain
 	if ci.Pox == nil {
 		if ci.PoxSkipped {
-			return []string{stDim.Render("waiting until the node is synced (it can't answer for blocks it hasn't reached)")}
+			return []string{stDim.Render("shown once the node has caught up")}
 		}
 		return []string{stDim.Render("no PoX data from the node yet")}
 	}
