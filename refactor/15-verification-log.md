@@ -586,8 +586,13 @@ The public Bitcoin peer refused connections for some minutes after each restart 
 | — | No way to move all pins at once | `sbd update --all`: sample.env's pins (tested set), newer pins kept, postgres left out |
 | — | `docker compose pull` fetches `nginx` for `postgres-local` (replicas 0 unless `POSTGRES_LOCAL=1`) | expected, about 20 MB, never started; left as is |
 
-**Mode 1, a new user** [in progress]: `sbd init` (no signer, proxy HTTP, monitoring, own bitcoind
-192.168.8.252), seed of snapshot 20261129 (278.4 + 101.9 GiB, about 110 MiB/s combined).
+**Mode 1, a new user** [V, 2026-11-29 to 2026-12-03]: `sbd init` (no signer, proxy HTTP, monitoring,
+own bitcoind 192.168.8.252), seed of snapshot 20261129 (278.4 + 101.9 GiB, about 110 MiB/s combined),
+restored with the NFT index deferred, `sbd start`; at the network tip (9 643 889, equal to Hiro's public
+API) with the API ready; `build-indexes` finished the deferred index. Then `sbd ui` (synced, PoX filled
+on the first refresh, PROBLEMS empty), the proxy (200), Grafana (admin login, dashboards, all six
+Prometheus targets up), `sbd update stacks-blockchain-api` (only the API recreated, level again at once)
+and `sbd stop` + `docker compose up -d` (the same nine containers on the same data).
 
 | # | Finding | Fix |
 |---|---|---|
@@ -599,6 +604,14 @@ The public Bitcoin peer refused connections for some minutes after each restart 
 | — | "Run the seed now?" defaulted to no; the seed then asked "Replace … ?" on empty dirs | seed defaults to yes; the seed job asks only when there is data to replace |
 | F20 | A resumed download's progress counted only the new run's bytes (0.5% with 14 GiB on disk) | segments on disk count as done, and not as speed |
 | — | `init` runs the seed in the foreground: an SSH disconnect ends it | use tmux/screen; `sbd seed && sbd start` resumes (Range + `.parts`) |
+| F21 | `SEED_DEFER_INDEXES` unset: the seed built the 19-hour NFT index during the restore, the stack down meanwhile | `sbd init` sets it on mainnet (unless `.env` has a value) |
+| F22 | `sbd doctor` took the API database for missing (postgres's dir is 0700), asked for 510 GB more; `init` would have made a new `PG_PASSWORD` for it | a data dir `sbd` can't read counts as having data |
+| F23 | A download resumed from an earlier run was kept after the seed (381 GB) | an unfinished download (a `.parts` record, or short) is the seed's own and deleted |
+| F24 | Grafana refused `.env`'s password: the `grafana-data` volume (shared by every checkout) kept the testnet run's | the password applies on every start; Prometheus, Grafana and proxy volumes per network |
+| — | POX panel said "waiting until the node is synced" at the tip after a start | PoX fetched on the first synced poll; while behind, "shown once the node has caught up" |
+| — | HOST disk/memory as raw amounts, disk as free and memory as used | both "% used" first, coloured from 85%/95%, then the amounts |
+| — | `PG_USER` other than postgres failed when syncing from scratch (no `POSTGRES_USER`) | passed to postgres; `sbd init` asks for it before the database exists. To verify end to end on testnet |
+| — | `BTC_RPC_USER`/`PASS` unneeded for a follower | removed; a miner sets them in `Config.overrides.toml` |
 
 F12 confirmed on testnet 4.0.7: `sbd ui` 15 RPC log lines a minute (13 `/v2/info`, 2 `/v2/neighbors`), was 34.
 
