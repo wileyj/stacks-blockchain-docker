@@ -77,7 +77,10 @@ By default, services are only reachable from localhost (`127.0.0.1`), except the
 
 `sbd ui` shows the stack live in the terminal, however it was started:
 
-- **Services:** state, health, uptime, CPU, memory, disk activity, restarts.
+- **Services:** version, state, health, uptime, CPU, memory, disk activity, restarts. With
+  `SBD_UI_CHECK_RELEASES=1`, the node, signer and API versions are green when current and yellow with ↑
+  when a newer release is out (PROBLEMS then says how to update). If the check can't reach GitHub, the
+  versions just show uncoloured.
 - **Chain:** the node's and the API's heights, whether it's synced, peers.
 - **Host:** free disk, load, memory, and the last hour of CPU and blocks.
 - **PoX:** the stacking cycle, its phase, STX stacked, and signatures on the latest block.

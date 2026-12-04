@@ -113,6 +113,9 @@ func uiRun(c *Ctx, args []string) (int, error) {
 		}),
 	}
 	go poll(p, c, refresh, done)
+	if c.Value(releasesKey) == "1" {
+		go checkReleases(p, done)
+	}
 	_, err = p.Run()
 	close(done)
 	m.logs.stop()
@@ -322,6 +325,7 @@ type uiModel struct {
 	w, h     int
 	now      time.Time
 	svcs     []uiService
+	latest   releasesMsg // the latest releases, when SBD_UI_CHECK_RELEASES=1 and the check got through
 	svcErr   string
 	use      map[string]*resUse // by container name
 	chain    chainInfo
@@ -479,6 +483,14 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case hostMsg:
 		m.host = hostInfo(msg)
+	case releasesMsg:
+		// A failed check leaves the last known releases (none at first: versions show uncoloured)
+		if m.latest == nil {
+			m.latest = releasesMsg{}
+		}
+		for k, v := range msg {
+			m.latest[k] = v
+		}
 	case logMsg:
 		if m.logs != nil && msg.gen != m.logs.current() {
 			break
@@ -738,13 +750,15 @@ func clip(lines []string, w, h int) string {
 
 func (m *uiModel) serviceLines(w int) []string {
 	wide := w >= 80
-	row := func(svc, state, up, cpu, mem, io, rst string) string {
+	// VERSION (owner, 2026-12-04): the image tag; for stacks-core, the signer and the API, green when it is
+	// the latest release, yellow with ↑ when a newer one is out, uncoloured when that isn't known
+	row := func(svc, ver, state, up, cpu, mem, io, rst string) string {
 		if wide {
-			return fit(svc, 22) + " " + fit(state, 9) + " " + fmt.Sprintf("%6s %6s %10s %13s %4s", up, cpu, mem, io, rst)
+			return fit(svc, 22) + " " + fit(ver, 7) + " " + fit(state, 9) + " " + fmt.Sprintf("%6s %5s %9s %12s %4s", up, cpu, mem, io, rst)
 		}
 		return fit(svc, max(w-36, 8)) + " " + fit(state, 9) + " " + fmt.Sprintf("%6s %10s", cpu, mem)
 	}
-	lines := []string{stDim.Render(row("SERVICE", "STATE", "UP", "CPU", "MEM", "IO R/W", "RST"))}
+	lines := []string{stDim.Render(row("SERVICE", "VERSION", "STATE", "UP", "CPU", "MEM", "IO R/W", "RST"))}
 	svcs := m.shownServices()
 	if len(svcs) == 0 {
 		return append(lines, stWarn.Render("no containers: the stack isn't running (s starts it)"))
@@ -779,7 +793,15 @@ func (m *uiModel) serviceLines(w int) []string {
 		if s.Restarts > 0 {
 			rl = lvWarn
 		}
-		l := row(s.Service, level(state, lv), up, cpu, mem, io, "")
+		ver := imageVersion(s.Image)
+		if _, tracked := releaseOf[s.Service]; tracked && ver != "" && m.latest[releaseOf[s.Service]] != "" {
+			if m.newerRelease(s) != "" {
+				ver = level(ver+"↑", lvWarn)
+			} else {
+				ver = level(ver, lvOK)
+			}
+		}
+		l := row(s.Service, ver, level(state, lv), up, cpu, mem, io, "")
 		if wide {
 			l = strings.TrimRight(l, " ") + " " + level(fmt.Sprintf("%3s", rst), rl)
 		}
@@ -894,6 +916,10 @@ func (m *uiModel) problems() []problem {
 			add(lvWarn, "%s restarted %s ago (%d restarts)", s.Service, shortDur(m.now.Sub(s.Started)), s.Restarts)
 		}
 		running[s.Service] = running[s.Service] || s.State == "running"
+		if v := m.newerRelease(s); v != "" {
+			short := shortName[s.Service]
+			add(lvWarn, "%s %s is out (running %s): sbd update %s --version %s", short, v, imageVersion(s.Image), short, v)
+		}
 	}
 	ci := m.chain
 	if running["stacks-blockchain"] && ci.NodeErr != "" {
@@ -964,6 +990,8 @@ func (m *uiModel) helpLines() []string {
 		"  l  logs       full-screen log: l next service, w warnings only, esc back",
 		"  q  quit       the stack keeps running",
 		"",
+		"VERSION: the image's tag. With SBD_UI_CHECK_RELEASES=1 the node, signer and API",
+		"versions are green when current, yellow with ↑ when a newer release is out.",
 		"HOST disk: how full the filesystem with the chainstate and the API database is",
 		"(chain and db when they're on different ones), and its free space; not their size.",
 		"HOST cpu and blocks: the last hour in bars of 2.5 min (node CPU averaged; new",
