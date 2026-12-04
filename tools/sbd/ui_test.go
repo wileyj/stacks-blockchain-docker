@@ -335,7 +335,7 @@ func TestRenderFits(t *testing.T) {
 	for _, want := range []string{"sbd ui · mainnet · node,api,monitoring", "stacks-blockchain ", "healthy", "3.0 GiB", "42.0M/118.0M",
 		"9,449,931", "synced ✔ latest block 12s ago", "block 28m00s ago", "lag 0", "6 out, 0 in", "q quit",
 		"── PROBLEMS", "stacks-signer exited with code 1", "cycle   147, reward phase · 148 starts in 1,634 blocks (~11d8h)",
-		"stacked 513.9M STX · 148 so far 453.1M STX · minimum 50,000 STX", "signed  27 signatures on block 9,449,931 (35 signers in cycle 147)"} {
+		"stacked 513.9M STX now · 453.1M so far for cycle 148 · min to stack 50,000 STX", "signed  27 signatures on block 9,449,931 (35 signers in cycle 147)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("80x24 view lacks %q:\n%s", want, out)
 		}

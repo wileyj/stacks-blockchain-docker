@@ -967,7 +967,7 @@ func (m *uiModel) poxLines() []string {
 	if p.Next.UntilPrepare <= 0 {
 		cycle = fmt.Sprintf("cycle   %d, prepare phase for %d · starts in %s blocks (~%s)", p.Current.ID, p.Next.ID, commas(p.Next.UntilReward), eta(p.Next.UntilReward))
 	}
-	l := []string{cycle, fmt.Sprintf("stacked %s · %d so far %s · minimum %s", stx(p.Current.Stacked), p.Next.ID, stx(p.Next.Stacked), stx(p.MinUSTX))}
+	l := []string{cycle, fmt.Sprintf("stacked %s now · %s so far for cycle %d · min to stack %s", stx(p.Current.Stacked), strings.TrimSuffix(stx(p.Next.Stacked), " STX"), p.Next.ID, stx(p.MinUSTX))}
 	switch {
 	case ci.Signatures >= 0 && ci.Signers > 0:
 		l = append(l, fmt.Sprintf("signed  %d signatures on block %s (%d signers in cycle %d)", ci.Signatures, commas(ci.APITip), ci.Signers, p.Current.ID))
