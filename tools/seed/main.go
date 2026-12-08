@@ -171,12 +171,14 @@ func runSeed(ctx context.Context, args []string, getenv func(string) string) err
 		return nil
 	}
 	if chainHas || pgHas {
+		// Named, not sized: walking 1.3 TB of files to size them took minutes before the question
+		// appeared (found by review, 2026-12-08)
 		var what []string
 		if chainHas {
-			what = append(what, fmt.Sprintf("chainstate (%s)", human(sizeOrZero(chainDir))))
+			what = append(what, "chainstate")
 		}
 		if pgHas {
-			what = append(what, fmt.Sprintf("API database (%s)", human(sizeOrZero(pgDir))))
+			what = append(what, "API database")
 		}
 		if err := confirm(o.yes, fmt.Sprintf("replace the existing %s %s", network, strings.Join(what, " and "))); err != nil {
 			return err
@@ -435,11 +437,6 @@ func hasData(dir string) bool {
 		}
 	}
 	return false
-}
-
-func sizeOrZero(dir string) int64 {
-	n, _ := dirSize(dir)
-	return n
 }
 
 func printPlan(chain, dump fileJob, replace bool) {
