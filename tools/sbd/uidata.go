@@ -588,11 +588,16 @@ func sparkline(vals []float64, width int) string {
 // blockBuckets turns tip-height samples into blocks per bucket of `per` samples, complete buckets only
 // (a partial one would read as a slowdown). Blocks arrive every ~10 s (refactor/15: median 9.7 s), so
 // buckets of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties at least one.
+//
+// Buckets are counted back from the newest sample (found by review, 2026-12-08): counted from the
+// oldest, a full hour gave 23 bars, never drew the newest 2.5 minutes, and left the first bar's dot
+// that the help calls "not seen yet" showing for good.
 func blockBuckets(tips []float64, per int) []float64 {
 	var b []float64
-	for i := 0; i+per < len(tips); i += per {
-		b = append(b, max(tips[i+per]-tips[i], 0))
+	for end := len(tips) - 1; end-per >= 0; end -= per {
+		b = append(b, max(tips[end]-tips[end-per], 0))
 	}
+	slices.Reverse(b)
 	return b
 }
 
@@ -600,13 +605,14 @@ func blockBuckets(tips []float64, per int) []float64 {
 // so the two graphs' bars cover the same minutes).
 func meanBuckets(vals []float64, per int) []float64 {
 	var b []float64
-	for i := 0; i+per < len(vals); i += per {
+	for end := len(vals) - 1; end-per >= 0; end -= per {
 		sum := 0.0
-		for _, v := range vals[i : i+per] {
+		for _, v := range vals[end-per+1 : end+1] {
 			sum += v
 		}
 		b = append(b, sum/float64(per))
 	}
+	slices.Reverse(b)
 	return b
 }
 

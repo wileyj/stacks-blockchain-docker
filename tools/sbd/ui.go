@@ -31,10 +31,10 @@ func init() {
 
 const (
 	blockBucket  = 30  // 2.5 min at the 5 s poll: one bar of the HOST graphs
-	graphWidth   = 24  // bars: the last hour (histLen / blockBucket)
+	graphWidth   = 24  // bars: the last hour ((histLen-1) / blockBucket)
 	signerWindow = 120 // 10 min at the 5 s poll
 	logKeep      = 500
-	histLen      = 720 // 1 h at the 5 s chain poll
+	histLen      = 721 // 1 h at the 5 s chain poll, plus one: 24 bars of block counts need 720 intervals
 	pollTime     = 5 * time.Second
 	peersPoll    = 30 * time.Second // /v2/neighbors: peer counts change slowly
 )

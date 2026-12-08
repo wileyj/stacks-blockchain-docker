@@ -632,12 +632,23 @@ func TestBlockBuckets(t *testing.T) {
 		}
 		tips = append(tips, h)
 	}
+	// Counted back from the newest sample: the last two bars are the stall
 	b := blockBuckets(tips, 30)
-	if fmt.Sprint(b) != "[5 4 0]" {
+	if fmt.Sprint(b) != "[5 0 0]" {
 		t.Errorf("buckets %v", b)
 	}
-	if got := sparkline0(b, 24); got != "█▆▁" {
+	if got := sparkline0(b, 24); got != "█▁▁" {
 		t.Errorf("sparkline0 %q", got)
+	}
+	// A full hour: 24 bars, and a block in the newest sample shows in the last bar (found by review,
+	// 2026-12-08: counted from the oldest, 23 bars and never the newest 2.5 minutes)
+	hour := make([]float64, histLen)
+	hour[histLen-1] = 1
+	if b := blockBuckets(hour, 30); len(b) != 24 || b[23] != 1 {
+		t.Errorf("a full hour: %d bars, last %v", len(b), b[len(b)-1])
+	}
+	if b := meanBuckets(hour, 30); len(b) != 24 || b[23] != 1.0/30 {
+		t.Errorf("a full hour of means: %d bars, last %v", len(b), b[len(b)-1])
 	}
 	if blockBuckets(tips[:30], 30) != nil {
 		t.Error("an incomplete bucket is drawn")
