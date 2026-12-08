@@ -777,3 +777,11 @@ func fetchSigner(client *http.Client, url string) signerInfo {
 	}
 	return si
 }
+
+// poxAsked is the Bitcoin height PoX was last asked at, answered or not: PoX is asked at most once per
+// Bitcoin block (found by review, 2026-12-08: a failing /v2/pox was asked twice every poll, each an
+// ERRO line in the node's log).
+type poxAsked struct{ burn int64 }
+
+func (a *poxAsked) at(burn int64)      { a.burn = burn }
+func (a poxAsked) due(burn int64) bool { return burn > 0 && burn != a.burn }

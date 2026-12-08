@@ -677,3 +677,18 @@ func TestUsedPct(t *testing.T) {
 		}
 	}
 }
+
+// PoX is asked once per Bitcoin block, answered or not
+func TestPoxAskedOncePerBitcoinBlock(t *testing.T) {
+	var a poxAsked
+	if !a.due(975206) {
+		t.Error("never asked: due")
+	}
+	a.at(975206)
+	if a.due(975206) {
+		t.Error("asked at this Bitcoin block (even if it failed): not again")
+	}
+	if !a.due(975207) || a.due(0) {
+		t.Error("a new Bitcoin block: due; no height yet: not")
+	}
+}

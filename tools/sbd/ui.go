@@ -162,14 +162,14 @@ func poll(p *tea.Program, c *Ctx, refresh <-chan struct{}, done <-chan struct{})
 	var lastPeers time.Time
 	var peersIn, peersOut, poxSigners int
 	var pox *poxInfo
-	var poxBurn int64
+	var asked poxAsked
 	t := time.NewTicker(pollTime)
 	defer t.Stop()
 	for full := true; ; {
 		svcs, err := collectServices(c.Docker)
 		p.Send(svcMsg{svcs, err})
 		if full {
-			opts := chainOpts{Pox: synced, PoxBurn: poxBurn, Neighbors: time.Since(lastPeers) >= peersPoll}
+			opts := chainOpts{Pox: synced, PoxBurn: asked.burn, Neighbors: time.Since(lastPeers) >= peersPoll}
 			ci := fetchChain(client, endpoint(svcs, "stacks-blockchain", rpcPort),
 				endpoint(svcs, "stacks-blockchain-api", apiPort), c.Value(refKey), signers, opts)
 			if ci.PeersFetched {
@@ -177,9 +177,12 @@ func poll(p *tea.Program, c *Ctx, refresh <-chan struct{}, done <-chan struct{})
 			} else {
 				ci.PeersIn, ci.PeersOut = peersIn, peersOut
 			}
+			if opts.Pox && ci.NodeErr == "" {
+				asked.at(ci.Burn)
+			}
 			switch {
 			case ci.PoxFetched:
-				pox, poxSigners, poxBurn = ci.Pox, ci.Signers, ci.Burn
+				pox, poxSigners = ci.Pox, ci.Signers
 			case synced && pox != nil:
 				ci.Pox, ci.Signers = pox, poxSigners
 			}
@@ -187,10 +190,11 @@ func poll(p *tea.Program, c *Ctx, refresh <-chan struct{}, done <-chan struct{})
 			synced = lv == lvOK
 			// Synced with no PoX yet (the first poll after a start, which can't know it's synced until
 			// now): ask right away instead of a poll later (owner, 2026-12-03: "waiting" showed at the tip)
-			if synced && pox == nil && !ci.PoxFetched {
+			if synced && pox == nil && !ci.PoxFetched && asked.due(ci.Burn) {
+				asked.at(ci.Burn)
 				if again := fetchChain(client, endpoint(svcs, "stacks-blockchain", rpcPort), "", "", signers,
 					chainOpts{Pox: true}); again.PoxFetched {
-					pox, poxSigners, poxBurn = again.Pox, again.Signers, again.Burn
+					pox, poxSigners = again.Pox, again.Signers
 					ci.Pox, ci.Signers, ci.PoxSkipped = pox, poxSigners, false
 				}
 			}
