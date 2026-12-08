@@ -122,4 +122,10 @@ func TestOwnDownload(t *testing.T) {
 	if !ownDownload(f, 10) {
 		t.Error("a segmented download resumed from a parts record")
 	}
+	// Complete, no parts record, but marked by an earlier run that failed after downloading
+	os.Remove(f + ".parts")
+	os.WriteFile(ownMarker(f), nil, 0o644)
+	if !ownDownload(f, 10) {
+		t.Error("a complete download marked by an earlier seed (found by review, 2026-12-08)")
+	}
 }

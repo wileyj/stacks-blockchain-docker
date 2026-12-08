@@ -232,9 +232,14 @@ func runSeed(ctx context.Context, args []string, getenv func(string) string) err
 	syscall.Sync()
 
 	for _, f := range []fileJob{chain, dump} {
-		if f.downloaded && !o.keep {
+		switch {
+		case f.downloaded && !o.keep:
 			os.Remove(f.path)
 			os.Remove(f.sumPath())
+			os.Remove(ownMarker(f.path))
+		case o.keep:
+			// Kept on request: the user's now, never deleted by a later seed
+			os.Remove(ownMarker(f.path))
 		}
 	}
 	fmt.Printf("seed: done: %s snapshot %s. Start the stack with: docker compose up -d\n", network, chain.label)
@@ -261,6 +266,10 @@ func (f *fileJob) obtain(ctx context.Context, d *Downloader) error {
 		got, err = HashFile(f.path, p)
 	} else {
 		f.downloaded = ownDownload(f.path, f.size)
+		if f.downloaded {
+			// Marks the file as the seed's own, for a later run if this one fails after downloading
+			os.WriteFile(ownMarker(f.path), nil, 0o644)
+		}
 		got, err = d.Fetch(ctx, f.url, f.path, p)
 	}
 	if err != nil {
@@ -284,19 +293,25 @@ func (f *fileJob) obtain(ctx context.Context, d *Downloader) error {
 }
 
 // ownDownload reports whether the archive at path is this seed's to delete after a successful seed:
-// one it starts, or one an earlier run left unfinished (a .parts record, or short of its size; found
-// 2026-12-03: a resumed download was kept, 381 GB). A complete file without a .parts record was kept
-// with --keep-downloads or put there by the user, and stays.
+// one it starts, one an earlier run left unfinished (a .parts record, or short of its size; found
+// 2026-12-03: a resumed download was kept, 381 GB), or one an earlier run finished but failed after
+// (its .seed marker; found by review, 2026-12-08). A complete file without either was kept with
+// --keep-downloads or put there by the user, and stays.
 func ownDownload(path string, size int64) bool {
 	fi, err := os.Stat(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return true
 	}
-	if _, err := os.Stat(path + ".parts"); err == nil {
-		return true
+	for _, sidecar := range []string{path + ".parts", ownMarker(path)} {
+		if _, err := os.Stat(sidecar); err == nil {
+			return true
+		}
 	}
 	return err == nil && size > 0 && fi.Size() < size
 }
+
+// ownMarker is the empty file that marks an archive as the seed's download.
+func ownMarker(path string) string { return path + ".seed" }
 
 // sumPath is <archive without its extension>.sha256, the archive's own naming.
 func (f *fileJob) sumPath() string { return ArchiveBase(f.path) + ".sha256" }
