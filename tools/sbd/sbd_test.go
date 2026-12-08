@@ -2,7 +2,9 @@ package main
 
 import (
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -508,5 +510,50 @@ func TestHasDataUnreadable(t *testing.T) {
 	}
 	if hasData(filepath.Join(t.TempDir(), "missing")) {
 		t.Error("a missing dir has no data")
+	}
+}
+
+// writeThenReadDocker writes a line to the output of its first run, and its second run reads the
+// first run's gzipped file back: what Step{List} after a logs export depends on
+type writeThenReadDocker struct {
+	fakeDocker
+	path string
+	got  string
+	err  error
+}
+
+func (w *writeThenReadDocker) Run(args []string, out io.Writer) (int, error) {
+	if len(w.ran) == 0 {
+		w.ran = append(w.ran, "write")
+		fmt.Fprintln(out, "the whole log line")
+		return 0, nil
+	}
+	w.ran = append(w.ran, "read")
+	f, err := os.Open(w.path)
+	if err != nil {
+		w.err = err
+		return 0, nil
+	}
+	defer f.Close()
+	zr, err := gzip.NewReader(f)
+	if err != nil {
+		w.err = err
+		return 0, nil
+	}
+	b, err := io.ReadAll(zr)
+	w.got, w.err = string(b), err
+	return 0, nil
+}
+
+// An exported log is complete when the plan's next step runs (found by review, 2026-12-08)
+func TestExportedLogClosedBeforeNextStep(t *testing.T) {
+	dir := t.TempDir()
+	d := &writeThenReadDocker{path: filepath.Join(dir, "exported-logs", "x", "a.log.gz")}
+	p := Plan{{Docker: []string{"logs", "a"}, Stdout: "exported-logs/x/a.log.gz", Gzip: true}, {Docker: []string{"read"}}}
+	if code, err := p.Execute(dir, d); code != 0 || err != nil {
+		t.Fatalf("exit %d: %v", code, err)
+	}
+	if d.err != nil || d.got != "the whole log line\n" {
+		t.Errorf("the next step read %q, %v", d.got, d.err)
 	}
 }

@@ -152,27 +152,9 @@ func (p Plan) Execute(dir string, d Docker) (int, error) {
 			backedUp = true
 			fmt.Fprintln(os.Stderr, "sbd: .env: added the settings it didn't list yet, commented out (previous .env in .env.save)")
 		default:
-			out := io.Writer(os.Stdout)
-			if s.Stdout != "" {
-				path := projectPath(dir, s.Stdout)
-				if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-					return 1, err
-				}
-				f, err := os.Create(path)
-				if err != nil {
-					return 1, err
-				}
-				defer f.Close()
-				out = f
-				if s.Gzip {
-					zw := gzip.NewWriter(f)
-					defer zw.Close()
-					out = zw
-				}
-			}
-			code, err := d.Run(s.Docker, out)
+			code, err := runToOutput(dir, s, d)
 			if err != nil {
-				return 1, err
+				return max(code, 1), err
 			}
 			if code != 0 {
 				return code, fmt.Errorf("`%s` exited %d", s, code)
@@ -180,6 +162,45 @@ func (p Plan) Execute(dir string, d Docker) (int, error) {
 		}
 	}
 	return 0, nil
+}
+
+// runToOutput runs a docker step to stdout, or to its file (gzipped with Gzip). The file is closed
+// before it returns, and a failed flush or close is an error (found by review, 2026-12-08: closing
+// only when the whole plan ended listed the files before their data was written, and lost a full
+// disk's error).
+func runToOutput(dir string, s Step, d Docker) (int, error) {
+	if s.Stdout == "" {
+		return d.Run(s.Docker, os.Stdout)
+	}
+	path := projectPath(dir, s.Stdout)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return 1, err
+	}
+	f, err := os.Create(path)
+	if err != nil {
+		return 1, err
+	}
+	var out io.Writer = f
+	var zw *gzip.Writer
+	if s.Gzip {
+		zw = gzip.NewWriter(f)
+		out = zw
+	}
+	code, runErr := d.Run(s.Docker, out)
+	var closeErr error
+	if zw != nil {
+		closeErr = zw.Close()
+	}
+	if err := f.Close(); closeErr == nil {
+		closeErr = err
+	}
+	if runErr != nil {
+		return 1, runErr
+	}
+	if closeErr != nil {
+		return 1, fmt.Errorf("writing %s: %w", s.Stdout, closeErr)
+	}
+	return code, nil
 }
 
 // projectPath resolves a plan's path: relative ones are in the project dir.
