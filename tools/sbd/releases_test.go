@@ -42,6 +42,17 @@ func TestLatestRelease(t *testing.T) {
 	if v, err := latestRelease(srv.Client(), api); err != nil || v != "9.10.2" {
 		t.Errorf("api: %q %v", v, err)
 	}
+	// A page that isn't git's (a captive portal), with lines ending in refs/tags/: no release, no crash
+	// (found by review, 2026-12-08)
+	portal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "<html>see refs/tags/\n refs/tags/\x00\nrefs/tags/   \n</html>")
+	}))
+	defer portal.Close()
+	core.repo = portal.URL + "/repo"
+	if v, err := latestRelease(portal.Client(), core); err != nil || v != "" {
+		t.Errorf("portal: %q %v", v, err)
+	}
+	core.repo = srv.URL + "/repo"
 	// Unreachable: an error, which the dashboard ignores (versions stay uncoloured)
 	srv.Close()
 	if _, err := latestRelease(srv.Client(), core); err == nil {
@@ -63,8 +74,8 @@ func TestImageVersion(t *testing.T) {
 			t.Errorf("%s: %q, want %q", image, got, want)
 		}
 	}
-	if !versionNewer("4.1.0", "4.0.7") || versionNewer("4.0.10", "4.1.0") || !versionNewer("9.10.2", "9.9.0") || versionNewer("4.1.0", "4.1.0") {
-		t.Error("versionNewer")
+	if !newer("4.1.0", "4.0.7") || newer("4.0.10", "4.1.0") || !newer("9.10.2", "9.9.0") || newer("4.1.0", "4.1.0") {
+		t.Error("newer")
 	}
 }
 

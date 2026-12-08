@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"net/http"
 	"regexp"
-	"strconv"
 	"strings"
 	"time"
 
@@ -78,33 +77,21 @@ func latestRelease(client *http.Client, src releaseSource) (string, error) {
 		if i < 0 {
 			continue
 		}
-		tag := strings.TrimSuffix(strings.FieldsFunc(sc.Text()[i+len("refs/tags/"):], func(r rune) bool { return r <= ' ' })[0], "^{}")
+		// Nothing usable after refs/tags/ (a proxy's or captive portal's page): skip, don't crash the
+		// dashboard (found by review, 2026-12-08)
+		fields := strings.FieldsFunc(sc.Text()[i+len("refs/tags/"):], func(r rune) bool { return r <= ' ' })
+		if len(fields) == 0 {
+			continue
+		}
+		tag := strings.TrimSuffix(fields[0], "^{}")
 		if !src.tag.MatchString(tag) {
 			continue
 		}
-		if v := strings.TrimPrefix(tag, src.prefix); best == "" || versionNewer(v, best) {
+		if v := strings.TrimPrefix(tag, src.prefix); best == "" || newer(v, best) {
 			best = v
 		}
 	}
 	return best, sc.Err()
-}
-
-// versionNewer reports whether dotted version a is later than b ("v" prefixes ignored).
-func versionNewer(a, b string) bool {
-	as, bs := strings.Split(strings.TrimPrefix(a, "v"), "."), strings.Split(strings.TrimPrefix(b, "v"), ".")
-	for i := 0; i < max(len(as), len(bs)); i++ {
-		var x, y int
-		if i < len(as) {
-			x, _ = strconv.Atoi(as[i])
-		}
-		if i < len(bs) {
-			y, _ = strconv.Atoi(bs[i])
-		}
-		if x != y {
-			return x > y
-		}
-	}
-	return false
 }
 
 // imageVersion is an image's tag, without an -alpine suffix: "ghcr.io/x/stacks-core:4.1.0" -> "4.1.0".
@@ -123,7 +110,7 @@ func (m *uiModel) newerRelease(s uiService) string {
 		return ""
 	}
 	latest, have := m.latest[comp], imageVersion(s.Image)
-	if latest == "" || have == "" || !versionNewer(latest, have) {
+	if latest == "" || have == "" || !newer(latest, have) {
 		return ""
 	}
 	return latest
