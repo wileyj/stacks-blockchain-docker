@@ -484,6 +484,21 @@ func TestProblems(t *testing.T) {
 	if got := strings.Join(got2, " | "); strings.Contains(got, "Bitcoin") || !strings.Contains(got, "behind") {
 		t.Errorf("catching up: %s", got)
 	}
+	// But behind because the Bitcoin height stopped moving: a stalled peer, warned about (found by
+	// review, 2026-12-08). Moving 10 minutes ago is a normal Bitcoin gap
+	for _, tc := range []struct {
+		since time.Duration
+		warn  bool
+	}{{3 * time.Hour, true}, {10 * time.Minute, false}} {
+		m2.lastBurn, m2.burnSince = m2.chain.Burn, m2.now.Add(-tc.since)
+		got2 = nil
+		for _, p := range m2.problems() {
+			got2 = append(got2, p.text)
+		}
+		if got := strings.Join(got2, " | "); strings.Contains(got, "no new Bitcoin block") != tc.warn {
+			t.Errorf("behind, Bitcoin height unchanged for %s: %s", tc.since, got)
+		}
+	}
 	if strings.Contains(got, "Bitcoin") {
 		t.Errorf("behind, so no Bitcoin check: %s", got)
 	}

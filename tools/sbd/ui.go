@@ -319,22 +319,25 @@ type (
 )
 
 type uiModel struct {
-	c        *Ctx
-	self     string
-	logs     *logFollower
-	w, h     int
-	now      time.Time
-	svcs     []uiService
-	latest   releasesMsg // the latest releases, when SBD_UI_CHECK_RELEASES=1 and the check got through
-	svcErr   string
-	use      map[string]*resUse // by container name
-	chain    chainInfo
-	chainAt  time.Time
-	host     hostInfo
-	cpuHist  *ring
-	tipHist  *ring
-	signer   signerInfo
-	signerAt time.Time
+	c      *Ctx
+	self   string
+	logs   *logFollower
+	w, h   int
+	now    time.Time
+	svcs   []uiService
+	latest releasesMsg // the latest releases, when SBD_UI_CHECK_RELEASES=1 and the check got through
+	// The node's Bitcoin height and when it last changed, as seen by this dashboard (burnStall)
+	lastBurn  int64
+	burnSince time.Time
+	svcErr    string
+	use       map[string]*resUse // by container name
+	chain     chainInfo
+	chainAt   time.Time
+	host      hostInfo
+	cpuHist   *ring
+	tipHist   *ring
+	signer    signerInfo
+	signerAt  time.Time
 	// The signer's cumulative counters at each poll, for the last 10 minutes' rates
 	sigAcc, sigRej, sigProp *ring
 	logSvc                  string
@@ -468,6 +471,9 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case chainMsg:
 		m.chain, m.chainAt = msg.ci, msg.at
+		if msg.ci.Burn > 0 && msg.ci.Burn != m.lastBurn {
+			m.lastBurn, m.burnSince = msg.ci.Burn, msg.at
+		}
 		if u := m.use[m.container("stacks-blockchain")]; u != nil {
 			m.cpuHist.add(u.CPU)
 		}
@@ -832,7 +838,7 @@ func (m *uiModel) chainLines() []string {
 		if !ci.BurnTime.IsZero() {
 			age := m.now.Sub(ci.BurnTime)
 			blv := lvOK
-			if _, slv := syncStatus(ci, m.now); slv == lvOK && age > burnStaleAge {
+			if _, stalled := m.burnStall(); stalled {
 				blv = lvWarn
 			}
 			burn += "  " + level("block "+shortDur(max(age, 0))+" ago", blv)
@@ -897,6 +903,27 @@ type problem struct {
 
 // problems are what needs a look, from state only: containers, whether the node and the API answer,
 // and the chain checks. Log messages change between releases, so none are matched (owner, 2026-11-09).
+// burnStall reports how long the node's Bitcoin height has stood still, and whether that is longer
+// than Bitcoin's own gaps (burnStaleAge). At the tip, from the latest Bitcoin block's age. While
+// behind, that block is old by nature (F10), so from how long this dashboard has seen the height
+// unchanged: a stalled Bitcoin peer, which stops the node and makes it fall behind, still shows
+// (found by review, 2026-12-08: the warning hid itself in that case).
+func (m *uiModel) burnStall() (time.Duration, bool) {
+	ci := m.chain
+	if _, lv := syncStatus(ci, m.now); lv == lvOK {
+		if ci.BurnTime.IsZero() {
+			return 0, false
+		}
+		d := m.now.Sub(ci.BurnTime)
+		return d, d > burnStaleAge
+	}
+	if m.burnSince.IsZero() {
+		return 0, false
+	}
+	d := m.now.Sub(m.burnSince)
+	return d, d > burnStaleAge
+}
+
 func (m *uiModel) problems() []problem {
 	if m.chainAt.IsZero() {
 		return []problem{{"checking…", lvOK}}
@@ -936,9 +963,8 @@ func (m *uiModel) problems() []problem {
 			add(lvWarn, "the API is %s blocks behind the node: is it receiving blocks?", commas(lag))
 		}
 	}
-	// Only at the tip: while catching up, the API's newest Bitcoin block is an old one by nature
-	if _, lv := syncStatus(ci, m.now); lv == lvOK && !ci.BurnTime.IsZero() && m.now.Sub(ci.BurnTime) > burnStaleAge {
-		add(lvWarn, "no new Bitcoin block for %s: check the Bitcoin peer (BTC_HOST)", shortDur(m.now.Sub(ci.BurnTime)))
+	if d, stalled := m.burnStall(); stalled {
+		add(lvWarn, "no new Bitcoin block for %s: check the Bitcoin peer (BTC_HOST)", shortDur(d))
 	}
 	if ci.NodeErr == "" && ci.PeersIn+ci.PeersOut == 0 {
 		add(lvBad, "the node has no peers")
