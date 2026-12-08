@@ -160,7 +160,7 @@ func (d *Downloader) fetchChunk(ctx context.Context, url string, f *os.File, sta
 		case <-ctx.Done():
 			return ctx.Err()
 		}
-		backoff *= 2
+		backoff = min(backoff*2, time.Minute) // at most a minute: a real failure gives up within minutes
 	}
 	return err
 }
@@ -176,12 +176,8 @@ func (d *Downloader) chunkOnce(ctx context.Context, url string, f *os.File, star
 		return 0, err
 	}
 	defer resp.Body.Close()
-	switch resp.StatusCode {
-	case http.StatusPartialContent:
-	case http.StatusNotFound, http.StatusForbidden:
-		return 0, fmt.Errorf("%w: HTTP %s", errPermanent, resp.Status)
-	default:
-		return 0, fmt.Errorf("HTTP %s", resp.Status)
+	if resp.StatusCode != http.StatusPartialContent {
+		return 0, httpError(url, resp)
 	}
 	w := &offsetWriter{f: f, off: start, p: p}
 	if _, err := io.Copy(w, resp.Body); err != nil {

@@ -142,16 +142,18 @@ func (d *Downloader) Fetch(ctx context.Context, url, dest string, p *Progress) (
 		case <-ctx.Done():
 			return "", ctx.Err()
 		}
-		backoff *= 2
+		backoff = min(backoff*2, time.Minute) // at most a minute: a real failure gives up within minutes
 	}
 	return "", fmt.Errorf("%s: giving up after %d attempts: %w", p.Name, d.Attempts, lastErr)
 }
 
 var errPermanent = errors.New("permanent")
 
-// httpError is an unexpected status: a 4xx won't change on a retry, a 5xx may.
+// httpError is an unexpected status. Only "not there" is final (404, 410); everything else may pass
+// on a retry: 429 and 408 by definition, a 403 from an expired signed redirect on a fresh request,
+// a 5xx when the server recovers (found by review, 2026-12-08: every 4xx was final).
 func httpError(url string, resp *http.Response) error {
-	if resp.StatusCode >= 400 && resp.StatusCode < 500 {
+	if resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone {
 		return fmt.Errorf("%w: %s: HTTP %s", errPermanent, url, resp.Status)
 	}
 	return fmt.Errorf("%s: HTTP %s", url, resp.Status)
@@ -204,10 +206,8 @@ func (d *Downloader) fetchOnce(ctx context.Context, url, dest string, p *Progres
 			h.Reset()
 			p.Done.Store(0)
 		}
-	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusForbidden:
-		return "", fmt.Errorf("%w: %s: HTTP %s", errPermanent, url, resp.Status)
 	default:
-		return "", fmt.Errorf("%s: HTTP %s", url, resp.Status)
+		return "", httpError(url, resp)
 	}
 	if _, err := io.Copy(io.MultiWriter(f, h, counter{p}), resp.Body); err != nil {
 		return "", err

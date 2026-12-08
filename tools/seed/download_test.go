@@ -280,7 +280,9 @@ func TestSmallRequestsRetry(t *testing.T) {
 		switch {
 		case r.URL.Path == "/missing":
 			http.NotFound(w, r)
-		case calls.Add(1) <= 2:
+		case calls.Add(1) == 1:
+			w.WriteHeader(http.StatusTooManyRequests) // a rate limit passes on a retry
+		case calls.Load() == 2:
 			w.WriteHeader(http.StatusServiceUnavailable)
 		case r.Header.Get("Range") != "":
 			w.Header().Set("Content-Range", "bytes 0-0/1234")
