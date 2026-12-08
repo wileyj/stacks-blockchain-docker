@@ -11,12 +11,6 @@ import (
 
 var getDiskFreeSpaceEx = syscall.NewLazyDLL("kernel32.dll").NewProc("GetDiskFreeSpaceExW")
 
-// freeSpace returns the bytes available to this user on path's volume, and the volume as its id.
-func freeSpace(path string) (uint64, string, error) {
-	free, _, id, err := diskSpace(path)
-	return free, id, err
-}
-
 // diskSpace returns the bytes available to this user and the volume's size, and the volume as its id.
 func diskSpace(path string) (free, total uint64, id string, err error) {
 	p, err := syscall.UTF16PtrFromString(path)

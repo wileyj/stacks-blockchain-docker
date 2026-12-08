@@ -7,12 +7,6 @@ import (
 	"syscall"
 )
 
-// freeSpace returns the bytes available to this user on path's filesystem, and an id for it.
-func freeSpace(path string) (uint64, string, error) {
-	free, _, id, err := diskSpace(path)
-	return free, id, err
-}
-
 // diskSpace returns the bytes available to this user and the filesystem's size, and an id for it.
 func diskSpace(path string) (free, total uint64, id string, err error) {
 	var fs syscall.Statfs_t

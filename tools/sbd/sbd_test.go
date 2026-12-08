@@ -394,7 +394,6 @@ func TestMigrate(t *testing.T) {
 }
 
 func TestDoctorHostAndDisk(t *testing.T) {
-	// Mainnet node+api on a fresh disk needs about 1.1 TB plus 20%: a temp dir's disk is smaller
 	dir := project(t, sampleEnv)
 	desktop := `{"ServerVersion":"28.0.0","OperatingSystem":"Docker Desktop","Architecture":"aarch64","MemTotal":4294967296,"NCPU":4}`
 	code, out, _ := sbd(t, dir, &fakeDocker{version: "2.39.1", info: desktop}, "doctor")
@@ -407,32 +406,44 @@ func TestDoctorHostAndDisk(t *testing.T) {
 		t.Errorf("host and disk findings are warnings, never failures: exit %d\n%s", code, out)
 	}
 
-	// Existing data only needs room to grow; both components share the temp dir's filesystem
-	for _, sub := range []string{"stacks-blockchain", "postgres"} {
-		os.MkdirAll(filepath.Join(dir, "persistent-data", "mainnet", sub, "x"), 0o755)
-	}
+	// How full each filesystem is, both components on the temp dir's one; no size estimates (owner,
+	// 2026-12-08: fixed figures went stale as the chain grew)
 	env := strings.Replace(sampleEnv, "NETWORK=mainnet", "NETWORK=testnet", 1)
 	os.WriteFile(filepath.Join(dir, ".env"), []byte(env), 0o600)
-	_, out, _ = sbd(t, dir, &fakeDocker{version: "2.39.1"}, "doctor", "--json")
-	var checks []Check
-	if err := json.Unmarshal([]byte(out), &checks); err != nil {
-		t.Fatal(err)
-	}
-	var disk []Check
-	for _, c := range checks {
-		if c.What == "disk space" {
-			disk = append(disk, c)
+	disk := func() []Check {
+		_, out, _ := sbd(t, dir, &fakeDocker{version: "2.39.1"}, "doctor", "--json")
+		var checks, d []Check
+		if err := json.Unmarshal([]byte(out), &checks); err != nil {
+			t.Fatal(err)
 		}
+		for _, c := range checks {
+			if c.What == "disk space" {
+				d = append(d, c)
+			}
+		}
+		return d
 	}
-	if len(disk) != 1 || !strings.Contains(disk[0].Detail, "60 GB wanted") || !strings.Contains(disk[0].Detail, "node ") || !strings.Contains(disk[0].Detail, "api ") {
-		t.Errorf("testnet fresh: one filesystem, (25+25)*1.2 = 60 GB for node and api: %+v", disk)
+	if d := disk(); len(d) != 1 || !strings.Contains(d[0].Detail, "% used, ") || !strings.Contains(d[0].Detail, "node ") ||
+		!strings.Contains(d[0].Detail, "api ") || !strings.Contains(d[0].Detail, "no data yet") || strings.Contains(d[0].Detail, "wanted") {
+		t.Errorf("testnet fresh: one filesystem, how full, no estimate: %+v", d)
+	}
+	for _, sub := range []string{"stacks-blockchain", "postgres"} {
+		os.MkdirAll(filepath.Join(dir, "persistent-data", "testnet", sub, "x"), 0o755)
+	}
+	if d := disk(); len(d) != 1 || strings.Contains(d[0].Detail, "no data yet") {
+		t.Errorf("with data, no snapshot note: %+v", d)
+	}
+	// Nearly full: a warning from 85% used
+	defer func(f func(string) (uint64, uint64, string, error)) { diskSpaceOf = f }(diskSpaceOf)
+	diskSpaceOf = func(string) (uint64, uint64, string, error) { return 100 * gb, 1000 * gb, "fs", nil }
+	if d := disk(); len(d) != 1 || d[0].Level != "warn" || !strings.HasPrefix(d[0].Detail, "nearly full: 90% used, 100 GB free of 1000 GB") {
+		t.Errorf("90%% used: %+v", d)
+	}
+	diskSpaceOf = func(string) (uint64, uint64, string, error) { return 500 * gb, 1000 * gb, "fs", nil }
+	if d := disk(); len(d) != 1 || d[0].Level != "ok" {
+		t.Errorf("50%% used: %+v", d)
 	}
 
-	os.WriteFile(filepath.Join(dir, ".env"), []byte(sampleEnv), 0o600)
-	_, out, _ = sbd(t, dir, &fakeDocker{version: "2.39.1"}, "doctor")
-	if !strings.Contains(out, "has data; 50 GB to grow") || !strings.Contains(out, "100 GB wanted") {
-		t.Errorf("mainnet with data: growth headroom only:\n%s", out)
-	}
 	_, out, _ = sbd(t, dir, &fakeDocker{version: "2.39.1"}, "--host", "ssh://node1", "doctor")
 	if !strings.Contains(out, "not checked: the data is on the remote Docker host") {
 		t.Errorf("remote docker host:\n%s", out)

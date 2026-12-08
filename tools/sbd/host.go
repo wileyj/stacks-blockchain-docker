@@ -12,18 +12,6 @@ import (
 	"strings"
 )
 
-// Storage estimates per component, from this repo's seeds (refactor/15 "Phase 3c" and "Phase 3a"):
-// mainnet 2026-10-28, chainstate about 620 GB and the API database about 510 GB with all indexes;
-// testnet snapshots are 6.4 + 2.7 GiB compressed. They grow with the chain: update them with the
-// requirements in docs/requirements.md.
-var storageGB = map[string]map[string]uint64{
-	"mainnet": {"node": 620, "api": 510},
-	"testnet": {"node": 25, "api": 25},
-}
-
-// growthGB is the headroom wanted where a component's data already exists.
-var growthGB = map[string]uint64{"mainnet": 50, "testnet": 5}
-
 const gb = 1 << 30
 
 // dataDir returns where a component keeps its data, resolved as compose.yaml does.
@@ -73,51 +61,52 @@ func hasData(dir string) bool {
 	return err == nil && len(entries) > 0
 }
 
-// diskChecks compares the free space under each enabled component's data dir with what it needs:
-// the full estimate (plus 20%) for a component without data yet, growth headroom otherwise. Needs
-// on the same filesystem add up. Warnings only: nothing blocks (refactor/11 Q12).
+// diskSpaceOf reads a filesystem's free and total bytes (a variable so tests can fill a disk).
+var diskSpaceOf = diskSpace
+
+// diskChecks reports how full each filesystem holding enabled components' data is, and warns when one
+// is nearly full (from 85% used, as the dashboard colours it). No size estimates (owner, 2026-12-08):
+// the chain grows every month, so fixed figures went stale; the seed checks the current snapshot's
+// real size against the free space before it downloads.
 func diskChecks(c *Ctx, profiles []string, remote bool) []Check {
-	net := c.Value("NETWORK")
 	if remote {
 		return []Check{{"warn", "disk space", "not checked: the data is on the remote Docker host"}}
 	}
-	type fsNeed struct {
-		free  uint64
-		need  uint64
-		parts []string
+	type fsUse struct {
+		free, total uint64
+		parts       []string
+		empty       bool
 	}
-	byFS := map[string]*fsNeed{}
+	byFS := map[string]*fsUse{}
 	var order []string
 	for _, comp := range []string{"node", "api"} {
 		if !slices.Contains(profiles, comp) {
 			continue
 		}
 		dir := dataDir(c, comp)
-		free, fsID, err := freeSpace(existingAncestor(dir))
+		free, total, fsID, err := diskSpaceOf(existingAncestor(dir))
 		if err != nil {
 			return []Check{{"warn", "disk space", fmt.Sprintf("can't read the free space for %s: %v", dir, err)}}
 		}
-		need := storageGB[net][comp] * gb * 6 / 5
-		what := fmt.Sprintf("%s %s (about %d GB)", comp, dir, storageGB[net][comp])
-		if hasData(dir) {
-			need = growthGB[net] * gb
-			what = fmt.Sprintf("%s %s (has data; %d GB to grow)", comp, dir, growthGB[net])
-		}
 		if byFS[fsID] == nil {
-			byFS[fsID] = &fsNeed{free: free}
+			byFS[fsID] = &fsUse{free: free, total: total}
 			order = append(order, fsID)
 		}
-		byFS[fsID].need += need
-		byFS[fsID].parts = append(byFS[fsID].parts, what)
+		byFS[fsID].parts = append(byFS[fsID].parts, comp+" "+dir)
+		byFS[fsID].empty = byFS[fsID].empty || !hasData(dir)
 	}
 	var checks []Check
 	for _, id := range order {
 		f := byFS[id]
-		detail := fmt.Sprintf("%d GB free, %d GB wanted: %s", f.free/gb, f.need/gb, strings.Join(f.parts, "; "))
+		pct, lv := usedPct(f.total-f.free, f.total)
+		detail := fmt.Sprintf("%d%% used, %d GB free of %d GB: %s", pct, f.free/gb, f.total/gb, strings.Join(f.parts, "; "))
+		if f.empty {
+			detail += " (no data yet: starting from a snapshot checks its size against the free space first)"
+		}
 		level := "ok"
-		if f.free < f.need {
+		if lv != lvOK {
 			level = "warn"
-			detail = "low: " + detail + ". Point DATA_ROOT or the per-component *_DATA_DIR at a larger disk (docs/requirements.md)"
+			detail = "nearly full: " + detail + ". Free some space, or point DATA_ROOT or the per-component *_DATA_DIR at a larger disk"
 		}
 		checks = append(checks, Check{level, "disk space", detail})
 	}
