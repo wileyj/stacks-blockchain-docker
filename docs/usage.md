@@ -75,7 +75,8 @@ By default, services are only reachable from localhost (`127.0.0.1`), except the
 
 ## Dashboard
 
-`sbd ui` shows the stack live in the terminal, however it was started:
+`sbd ui` shows the stack live in the terminal, however it was started. The header ends with the
+commit the checkout is at; PROBLEMS says when `sbd` was built from another one and needs rebuilding.
 
 - **Services:** version, state, health, uptime, CPU, memory, disk activity, restarts. With
   `SBD_UI_CHECK_RELEASES=1`, the node, signer and API versions are green when current and yellow with ↑
