@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -166,10 +165,16 @@ func poll(p *tea.Program, c *Ctx, refresh <-chan struct{}, done <-chan struct{})
 	var asked poxAsked
 	t := time.NewTicker(pollTime)
 	defer t.Stop()
-	for full := true; ; {
+	for full, polls := true, 0; ; {
 		svcs, err := collectServices(c.Docker)
 		p.Send(svcMsg{svcs, err})
+		// The checkout vs what runs, every 5 minutes: it changes on a pull or an edit, and the dry run
+		// builds the local job images (from cache) each time
+		if full && polls%60 == 0 {
+			p.Send(collectDrift(c))
+		}
 		if full {
+			polls++
 			opts := chainOpts{Pox: synced, PoxBurn: asked.burn, Neighbors: time.Since(lastPeers) >= peersPoll}
 			ci := fetchChain(client, endpoint(svcs, "stacks-blockchain", rpcPort),
 				endpoint(svcs, "stacks-blockchain-api", apiPort), c.Value(refKey), signers, opts)
@@ -352,8 +357,9 @@ type uiModel struct {
 	logView                 bool   // the full-screen log view; logs are followed only while it is open
 	confirm                 string // the action awaiting y/N
 	help                    bool
-	status                  string // result of the last action
-	repo, build             string // the checkout's and sbd's commits (commit.go)
+	status                  string   // result of the last action
+	repo, build             string   // the checkout's and sbd's commits (commit.go)
+	drift                   driftMsg // the checkout's config hashes and settings' age (drift.go)
 }
 
 func newUIModel(c *Ctx, self string) *uiModel {
@@ -495,6 +501,8 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 	case hostMsg:
 		m.host = hostInfo(msg)
+	case driftMsg:
+		m.drift = msg
 	case releasesMsg:
 		// A failed check leaves the last known releases (none at first: versions show uncoloured)
 		if m.latest == nil {
@@ -646,8 +654,12 @@ func (m *uiModel) render() string {
 	}
 	var top []string
 	head := fmt.Sprintf("sbd ui · %s · %s", m.c.Value("NETWORK"), m.c.Value("COMPOSE_PROFILES"))
-	if commit := cmp.Or(m.repo, m.build); commit != "" {
-		head += " · " + commit
+	// Named for what it is: the checkout's commit, not necessarily the one the stack was started from
+	switch {
+	case m.repo != "":
+		head += " · checkout " + m.repo
+	case m.build != "":
+		head += " · sbd " + m.build
 	}
 	title := stHead.Render(head)
 	clock := m.now.Format("15:04:05")
@@ -943,6 +955,7 @@ func (m *uiModel) problems() []problem {
 	if m.repo != "" && m.build != "" && !sameCommit(m.repo, m.build) {
 		add(lvWarn, "sbd was built from %s, the checkout is at %s: ./scripts/build-sbd.sh", m.build, m.repo)
 	}
+	m.driftProblems(add)
 	running := map[string]bool{}
 	for _, s := range m.shownServices() {
 		switch {

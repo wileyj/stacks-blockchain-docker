@@ -45,6 +45,7 @@ type psRow struct {
 	State      string      `json:"State"`
 	Health     string      `json:"Health"`
 	Image      string      `json:"Image"`
+	Labels     string      `json:"Labels"`
 	ExitCode   int         `json:"ExitCode"`
 	Publishers []publisher `json:"Publishers"`
 }

@@ -721,7 +721,7 @@ func TestCommits(t *testing.T) {
 	m.w, m.h = 100, 30
 	m.repo, m.build = "51aac3f", "51aac3f"
 	out := ansi.Strip(m.render())
-	if !strings.Contains(out, "sbd ui · mainnet · node,api,monitoring · 51aac3f") || strings.Contains(out, "build-sbd") {
+	if !strings.Contains(out, "sbd ui · mainnet · node,api,monitoring · checkout 51aac3f") || strings.Contains(out, "build-sbd") {
 		t.Errorf("same commit: the hash, no warning:\n%s", out)
 	}
 	m.build = "1a2b3c4"
@@ -729,7 +729,79 @@ func TestCommits(t *testing.T) {
 		t.Errorf("another commit: a warning:\n%s", out)
 	}
 	m.repo = "" // no git: sbd's own commit
-	if out := ansi.Strip(m.render()); !strings.Contains(out, "· 1a2b3c4") || strings.Contains(out, "build-sbd") {
+	if out := ansi.Strip(m.render()); !strings.Contains(out, "· sbd 1a2b3c4") || strings.Contains(out, "build-sbd") {
 		t.Errorf("without git:\n%s", out)
+	}
+}
+
+// What runs vs what the checkout would start (owner, 2026-12-10)
+func TestDrift(t *testing.T) {
+	m := uiFixture(t)
+	m.c.Dir = "/srv/stacks"
+	problems := func() string {
+		var p []string
+		for _, x := range m.problems() {
+			p = append(p, x.text)
+		}
+		return strings.Join(p, " | ")
+	}
+	node, api := -1, -1
+	for i, s := range m.svcs {
+		switch s.Service {
+		case "stacks-blockchain":
+			node = i
+		case "stacks-blockchain-api":
+			api = i
+		}
+		m.svcs[i].Labels = "com.docker.compose.project.working_dir=/srv/stacks"
+	}
+	m.svcs = append(m.svcs, uiService{psRow: psRow{Service: "config", Name: "x-config-1", State: "exited",
+		Labels: "com.docker.compose.project.working_dir=/srv/stacks"}})
+	if got := problems(); strings.Contains(got, "older configuration") || strings.Contains(got, "settings changed") || strings.Contains(got, "another checkout") {
+		t.Errorf("all current: %s", got)
+	}
+	// compose would recreate the API: its configuration changed since it started
+	m.drift.recreate = []string{m.svcs[api].Name}
+	if got := problems(); !strings.Contains(got, "started from an older configuration: stacks-blockchain-api (sbd restart to apply)") {
+		t.Errorf("a changed config: %s", got)
+	}
+	// compose would recreate the config job: .env values it renders from changed
+	m.drift.recreate = []string{"x-config-1"}
+	if got := problems(); !strings.Contains(got, "stacks-core's settings changed since it started") || strings.Contains(got, "older configuration") {
+		t.Errorf("config job: %s", got)
+	}
+	m.drift.recreate = nil
+	// A template or override newer than the running node
+	m.drift.settingsAt = m.svcs[node].Started.Add(time.Hour)
+	if got := problems(); !strings.Contains(got, "stacks-core's settings changed since it started") {
+		t.Errorf("newer settings: %s", got)
+	}
+	m.drift.settingsAt = m.svcs[node].Started.Add(-time.Hour)
+	// Started from another checkout: said once, instead of the rest
+	m.svcs[node].Labels = "com.docker.compose.project.working_dir=/srv/other"
+	if got := problems(); !strings.Contains(got, "the stack was started from another checkout: /srv/other") {
+		t.Errorf("another checkout: %s", got)
+	}
+}
+
+// The dry run's JSON progress lines name the containers compose would recreate
+type dryRunDocker struct {
+	fakeDocker
+	stderr string
+}
+
+func (d *dryRunDocker) Stderr([]string) ([]byte, error) { return []byte(d.stderr), nil }
+
+func TestCollectDrift(t *testing.T) {
+	d := &dryRunDocker{stderr: `{"id":"Image x Building","text":"Building"}
+{"id":"Container stacks-blockchain-docker-config-1","status":"Working","text":"Recreate"}
+{"id":"Container stacks-blockchain-docker-config-1","status":"Done","text":"Recreated"}
+{"id":"Container stacks-blockchain-api","status":"Working","text":"Recreate"}
+{"id":"Container postgres","status":"Working","text":"Running"}
+not json
+`}
+	got := collectDrift(&Ctx{Docker: d, Env: mustParse(t, "NETWORK=mainnet\n")})
+	if strings.Join(got.recreate, ",") != "stacks-blockchain-docker-config-1,stacks-blockchain-api" {
+		t.Errorf("recreate %v", got.recreate)
 	}
 }
