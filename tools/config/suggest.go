@@ -62,7 +62,7 @@ func envKeys(network string) map[string]string {
 	return map[string]string{
 		"node.stacker": "COMPOSE_PROFILES (signer)", "node.prometheus_bind": "NODE_METRICS_PORT",
 		"node.working_dir": "(fixed by this repo)", "burnchain.peer_host": btc + "HOST",
-		"burnchain.rpc_port": btc + "RPC_PORT", "burnchain.peer_port": btc + "P2P_PORT",
+		"burnchain.peer_port":           btc + "P2P_PORT",
 		"connection_options.auth_token": "AUTH_TOKEN",
 	}
 }

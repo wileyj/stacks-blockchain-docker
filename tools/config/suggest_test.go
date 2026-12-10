@@ -17,7 +17,7 @@ func TestSuggestFromLegacyConfig(t *testing.T) {
 	}
 	upstream, _ := os.ReadFile("../../conf/upstream/mainnet-follower-conf.toml")
 	s, err := SettingsFromEnv(env(map[string]string{"NETWORK": "mainnet", "COMPOSE_PROFILES": "node,api",
-		"BTC_HOST": "bitcoin.mainnet.stacks.org", "BTC_RPC_PORT": "8332", "BTC_P2P_PORT": "8333", "AUTH_TOKEN": "1234", "NODE_METRICS_PORT": "9153"}))
+		"BTC_HOST": "bitcoin.mainnet.stacks.org", "BTC_P2P_PORT": "8333", "AUTH_TOKEN": "1234", "NODE_METRICS_PORT": "9153"}))
 	if err != nil {
 		t.Fatal(err)
 	}

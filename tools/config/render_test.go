@@ -19,8 +19,8 @@ func env(kv map[string]string) func(string) string {
 func baseEnv(network, profiles string) map[string]string {
 	return map[string]string{
 		"NETWORK": network, "COMPOSE_PROFILES": profiles,
-		"BTC_HOST": "btc.example", "BTC_RPC_PORT": "8332", "BTC_P2P_PORT": "8333",
-		"TBTC_HOST": "tbtc.example", "TBTC_RPC_PORT": "18443", "TBTC_P2P_PORT": "18444",
+		"BTC_HOST": "btc.example", "BTC_P2P_PORT": "8333",
+		"TBTC_HOST": "tbtc.example", "TBTC_P2P_PORT": "18444",
 		"AUTH_TOKEN": "tok", "NODE_METRICS_PORT": "9153", "STACKS_SIGNER_PORT": "30000", "SIGNER_METRICS_PORT": "9154",
 		"SIGNER_PRIVATE_KEY": "aa", "TESTNET_SIGNER_PRIVATE_KEY": "bb",
 	}
@@ -227,7 +227,7 @@ func TestSettingsErrors(t *testing.T) {
 		"api only":        {"NETWORK": "mainnet", "COMPOSE_PROFILES": "api,monitoring"},
 		"no profiles":     {"NETWORK": "mainnet"},
 		"mocknet":         {"NETWORK": "mocknet"},
-		"bad port":        {"NETWORK": "mainnet", "BTC_RPC_PORT": "83a2"},
+		"bad port":        {"NETWORK": "mainnet", "BTC_P2P_PORT": "83a2"},
 		"bad timeout":     {"NETWORK": "mainnet", "API_OBSERVER_TIMEOUT_MS": "1m"},
 		"negative metric": {"NETWORK": "mainnet", "NODE_METRICS_PORT": "-1"},
 	} {

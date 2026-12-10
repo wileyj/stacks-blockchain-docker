@@ -20,7 +20,6 @@ type Settings struct {
 	Network              string
 	Profiles             map[string]bool
 	BTCHost              string
-	BTCRPCPort           string
 	BTCP2PPort           string
 	AuthToken            string
 	NodeMetricsPort      string
@@ -81,7 +80,6 @@ func SettingsFromEnv(getenv func(string) string) (Settings, error) {
 		btc, key = "TBTC_", "TESTNET_SIGNER_PRIVATE_KEY"
 	}
 	s.BTCHost = getenv(btc + "HOST")
-	s.BTCRPCPort = getenv(btc + "RPC_PORT")
 	s.BTCP2PPort = getenv(btc + "P2P_PORT")
 	s.SignerKey = strings.TrimSpace(getenv(key))
 	s.AuthToken = getenv("AUTH_TOKEN")
@@ -135,7 +133,7 @@ func SettingsFromEnv(getenv func(string) string) (Settings, error) {
 	}
 
 	for name, v := range map[string]string{
-		btc + "RPC_PORT": s.BTCRPCPort, btc + "P2P_PORT": s.BTCP2PPort, "NODE_METRICS_PORT": s.NodeMetricsPort,
+		btc + "P2P_PORT": s.BTCP2PPort, "NODE_METRICS_PORT": s.NodeMetricsPort,
 		"STACKS_SIGNER_PORT": s.SignerPort, "SIGNER_METRICS_PORT": s.SignerMetricsPort,
 		"STACKS_CORE_RPC_PORT": s.CoreRPCPort, "STACKS_CORE_P2P_PORT": s.CoreP2PPort, "API_OBSERVER_TIMEOUT_MS": s.APIObserverTimeoutMS,
 		"STACKS_BLOCKCHAIN_API_PORT": s.APIPort,
@@ -197,9 +195,8 @@ func RenderNode(tmpl, overrides []byte, s Settings, source string) ([]byte, erro
 	node, burn, conn := table(m, "node"), table(m, "burnchain"), table(m, "connection_options")
 
 	setString(burn, "peer_host", s.BTCHost)
-	if err := setInt(burn, "rpc_port", s.BTCRPCPort); err != nil {
-		return nil, err
-	}
+	// burnchain.rpc_port stays the template's (owner, 2026-12-10): a follower doesn't use Bitcoin's RPC,
+	// so .env no longer sets it (BTC_RPC_PORT was dropped; an old .env's value is ignored)
 	if err := setInt(burn, "peer_port", s.BTCP2PPort); err != nil {
 		return nil, err
 	}
