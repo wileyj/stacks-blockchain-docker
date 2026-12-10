@@ -703,3 +703,33 @@ func TestPoxAskedOncePerBitcoinBlock(t *testing.T) {
 		t.Error("a new Bitcoin block: due; no height yet: not")
 	}
 }
+
+// The commit the stack runs from, and a warning when sbd was built from another (owner, 2026-12-10)
+func TestCommits(t *testing.T) {
+	for v, want := range map[string]string{
+		"v0.1.0-rc2-97-g51aac3f": "51aac3f", "v0.1.0-rc2-97-g51aac3f-dirty": "51aac3f",
+		"51aac3f": "51aac3f", "v0.1.0": "", "dev": "", "v1.0.0-gamma": "",
+	} {
+		if got := buildCommit(v); got != want {
+			t.Errorf("buildCommit(%q) = %q, want %q", v, got, want)
+		}
+	}
+	if !sameCommit("51aac3f", "51aac3fd") || sameCommit("51aac3f", "1a2b3c4") {
+		t.Error("sameCommit")
+	}
+	m := uiFixture(t)
+	m.w, m.h = 100, 30
+	m.repo, m.build = "51aac3f", "51aac3f"
+	out := ansi.Strip(m.render())
+	if !strings.Contains(out, "sbd ui · mainnet · node,api,monitoring · 51aac3f") || strings.Contains(out, "build-sbd") {
+		t.Errorf("same commit: the hash, no warning:\n%s", out)
+	}
+	m.build = "1a2b3c4"
+	if out := ansi.Strip(m.render()); !strings.Contains(out, "sbd was built from 1a2b3c4, the checkout is at 51aac3f: ./scripts/build-sbd.sh") {
+		t.Errorf("another commit: a warning:\n%s", out)
+	}
+	m.repo = "" // no git: sbd's own commit
+	if out := ansi.Strip(m.render()); !strings.Contains(out, "· 1a2b3c4") || strings.Contains(out, "build-sbd") {
+		t.Errorf("without git:\n%s", out)
+	}
+}

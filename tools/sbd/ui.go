@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -352,10 +353,11 @@ type uiModel struct {
 	confirm                 string // the action awaiting y/N
 	help                    bool
 	status                  string // result of the last action
+	repo, build             string // the checkout's and sbd's commits (commit.go)
 }
 
 func newUIModel(c *Ctx, self string) *uiModel {
-	return &uiModel{c: c, self: self, now: time.Now(), use: map[string]*resUse{},
+	return &uiModel{c: c, self: self, now: time.Now(), use: map[string]*resUse{}, repo: repoCommit(c.Dir), build: buildCommit(version),
 		cpuHist: newRing(histLen), tipHist: newRing(histLen),
 		sigAcc: newRing(signerWindow), sigRej: newRing(signerWindow), sigProp: newRing(signerWindow), logSvc: "stacks-blockchain"}
 }
@@ -643,7 +645,11 @@ func (m *uiModel) render() string {
 		return m.renderLogs(w, h)
 	}
 	var top []string
-	title := stHead.Render(fmt.Sprintf("sbd ui · %s · %s", m.c.Value("NETWORK"), m.c.Value("COMPOSE_PROFILES")))
+	head := fmt.Sprintf("sbd ui · %s · %s", m.c.Value("NETWORK"), m.c.Value("COMPOSE_PROFILES"))
+	if commit := cmp.Or(m.repo, m.build); commit != "" {
+		head += " · " + commit
+	}
+	title := stHead.Render(head)
 	clock := m.now.Format("15:04:05")
 	top = append(top, fit(title, w-len(clock)-1)+" "+clock)
 	top = append(top, m.serviceLines(w)...)
@@ -934,6 +940,9 @@ func (m *uiModel) problems() []problem {
 	}
 	var ps []problem
 	add := func(lv int, format string, a ...any) { ps = append(ps, problem{fmt.Sprintf(format, a...), lv}) }
+	if m.repo != "" && m.build != "" && !sameCommit(m.repo, m.build) {
+		add(lvWarn, "sbd was built from %s, the checkout is at %s: ./scripts/build-sbd.sh", m.build, m.repo)
+	}
 	running := map[string]bool{}
 	for _, s := range m.shownServices() {
 		switch {
