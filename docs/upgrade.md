@@ -24,8 +24,12 @@ docker compose up -d
 ```
 
 On start, the node and the API update their data. Some of these updates can't be undone: to go back to
-an older version you need a backup or a snapshot. API 9.8.0 and 9.9.0 each take 5–15 minutes on
-mainnet. Keep the signer and node versions the same.
+an older version you need a backup or a snapshot. Some API releases migrate the database on their first
+start, which can take a while on mainnet. Keep the signer and node versions the same.
+
+Read the release notes before upgrading. Some stacks-core releases are **hard forks**: they must be
+installed before a given block, or the node forks away from the network (stacks-core 4.1.0, for
+example). To see when a new release is out, run `sbd ui` with `SBD_UI_CHECK_RELEASES=1`.
 
 ## One service
 
@@ -36,7 +40,7 @@ To update just the API or the signer, and leave the rest running:
 docker compose pull stacks-blockchain-api
 docker compose run --rm config
 docker compose up -d --no-deps --force-recreate stacks-blockchain-api
-# sbd: sbd update stacks-blockchain-api --version 9.10.2
+# sbd: sbd update stacks-blockchain-api --version <version>
 ```
 
 While the API restarts, the node waits, then catches up. `sbd update` works on a running service:

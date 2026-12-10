@@ -21,7 +21,7 @@ if the API is down, the node pauses until it's back.
 An older hand-edited `Config.toml` is kept as `Config.toml.legacy`; `sbd migrate` moves your settings
 from it into `Config.overrides.toml` ([Upgrading](./upgrade.md#an-install-from-before-the-compose-layout)).
 
-The templates come from stacks-core's own samples (`conf/upstream/`). Updated them with
+The templates come from stacks-core's own samples (`conf/upstream/`). Update them with
 `tools/sync-upstream-conf.sh`.
 
 ## Settings you may want to change
@@ -44,8 +44,8 @@ The templates come from stacks-core's own samples (`conf/upstream/`). Updated th
 | `GRAFANA_ADMIN_PASSWORD` and other monitoring settings | See [Monitoring](./monitoring.md) | |
 | `SBD_UI_REFERENCE_API` | `sbd ui`: compare with a public node's height, e.g. `https://api.hiro.so` | empty |
 | `SBD_UI_CHECK_RELEASES` | `sbd ui`: `1` checks hourly for newer stacks-core, signer and API releases | empty |
-| `SEED_DEFER_INDEXES`, `SEED_DOWNLOAD_DIR`, `SEED_CONNECTIONS` | The snapshot download ([details](./usage.md#start-from-a-snapshot)) | |
-| `STACKS_BLOCKCHAIN_VERSION`, `STACKS_SIGNER_VERSION`, `STACKS_BLOCKCHAIN_API_VERSION` | Image versions, tested together. Change them as in [Upgrading](./upgrade.md) | the tested set |
+| `SEED_DEFER_INDEXES`, `SEED_DOWNLOAD_DIR`, `SEED_CONNECTIONS` | The snapshot download ([details](./usage.md#start-from-a-snapshot)). `sbd init` sets `SEED_DEFER_INDEXES` on mainnet | |
+| `STACKS_BLOCKCHAIN_VERSION`, `STACKS_SIGNER_VERSION`, `STACKS_BLOCKCHAIN_API_VERSION` | Image versions, tested together. `sbd update --all` moves them to the tested set ([Upgrading](./upgrade.md)) | the tested set |
 | `POSTGRES_VERSION` | The postgres major. Raising it needs a database upgrade ([details](./usage.md#upgrade-postgres-to-a-new-major)) | `17` |
 | `STACKS_LOG_DEBUG`, `STACKS_LOG_JSON` | More detailed, or JSON, node logs | `0` |
 | `STACKS_SHUTDOWN_TIMEOUT` | Seconds the node gets to stop cleanly. Keep the default | `1200` |

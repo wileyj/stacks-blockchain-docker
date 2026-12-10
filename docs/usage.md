@@ -70,7 +70,7 @@ By default, services are only reachable from localhost (`127.0.0.1`), except the
 | Share the API | add `proxy` to `COMPOSE_PROFILES`. It also serves the node's `/v2/*` routes |
 | Use HTTPS | `PROXY_TLS=1`. With `PROXY_DOMAIN=api.example.org` you get a Let's Encrypt certificate: the name must point at this host, and ports 80 and 443 must be reachable from the internet. Without a domain, the certificate is self-signed |
 | Open the API or RPC port directly | `API_BIND_ADDR=0.0.0.0` / `RPC_BIND_ADDR=0.0.0.0` |
-| Use the database from this host | `POSTGRES_LOCAL=1` (on `127.0.0.1:5432`), or `docker compose exec postgres psql -U postgres` |
+| Use the database from this host | `POSTGRES_LOCAL=1` (on `127.0.0.1:5432`), or `docker compose exec postgres psql -U postgres` (or your `PG_USER`) |
 | See Grafana or metrics from elsewhere | an SSH tunnel, e.g. `ssh -L 3000:127.0.0.1:3000 <host>` |
 
 ## Dashboard
@@ -82,11 +82,12 @@ By default, services are only reachable from localhost (`127.0.0.1`), except the
   when a newer release is out (PROBLEMS then says how to update). If the check can't reach GitHub, the
   versions just show uncoloured.
 - **Chain:** the node's and the API's heights, whether it's synced, peers.
-- **Host:** free disk, load, memory, and the last hour of CPU and blocks.
+- **Host:** disk and memory use, load, and the last hour of CPU and blocks.
 - **PoX:** the stacking cycle, its phase, STX stacked, and signatures on the latest block.
 - **Signer** (if running): blocks accepted and rejected, and response time.
 - **Problems:** anything that needs a look, such as a container down, no new blocks, the API falling
-  behind, or no peers.
+  behind, no peers, a Bitcoin height that has stopped moving, or (with the release check) a newer
+  release.
 
 Keys: `l` opens a service's log (`w` shows only warnings and errors), `s`/`x`/`r`/`p` start, stop,
 restart and pull, `e` saves the logs, and `q` quits and leaves the stack running.
@@ -128,7 +129,7 @@ snapshot instead of syncing from scratch. The stack must be stopped.
 
 ```bash
 docker compose --profile '*' down
-docker compose run --rm seed --dry-run     # shows the snapshot, its size and your free space
+docker compose run --rm seed --dry-run     # shows the snapshot, its size, your free space and whether it fits
 docker compose run --rm seed
 # archives you already have, in SEED_DOWNLOAD_DIR:
 docker compose run --rm seed --chainstate <file>.tar.zst --pgdump <file>.dump
@@ -137,10 +138,9 @@ docker compose run --rm seed --chainstate <file>.tar.zst --pgdump <file>.dump
 
 On mainnet, one API index takes about 19 hours to build. To start the stack without waiting, set
 `SEED_DEFER_INDEXES=nft_events_asset_identifier_index` (or pass `--defer-index`; `sbd init` sets it on
-mainnet). The index is then
-built in the background (`docker compose logs -f build-indexes`). Until it's done, NFT queries by asset
-are slow, and **don't run `VACUUM` or `ANALYZE` on `nft_events`**: that cancels the build and it starts
-over.
+mainnet). The index is then built in the background (`docker compose logs -f build-indexes`). Until
+it's done, NFT queries by asset are slow, and **don't run `VACUUM` or `ANALYZE` on `nft_events`**: that
+cancels the build and it starts over.
 
 Before downloading, the seed checks there's room for the downloads and the restored data, and stops if
 there isn't (`--force` tries anyway). `scripts/seed-chainstate.sh` runs the same job.

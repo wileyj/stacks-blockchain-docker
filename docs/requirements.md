@@ -3,7 +3,8 @@
 - [Docker](./docker.md) 20.10.12 or newer, with Compose 2.24.0 or newer
 - [git](https://git-scm.com/downloads)
 
-`sbd doctor` checks all of this for you. It only warns; nothing is blocked.
+`sbd doctor` checks the software, memory, CPUs and how full your disks are. It only warns; nothing is
+blocked.
 
 ## Host
 
@@ -11,11 +12,12 @@
 |---|---|---|---|
 | Memory for Docker | 4 GB | 4 GB | 8 GB or more |
 | CPUs | 2 | 2 | 4 or more |
-| Disk | about 50 GB | about 620 GB | about 1.15 TB |
+| Disk | tens of GB | over half a terabyte | well over a terabyte |
 
-The chain keeps growing, so leave room to spare. Starting from a snapshot needs extra space while it
-runs, for the downloads: about 360 GB on mainnet, deleted afterwards. `docker compose run --rm seed --dry-run`
-shows what it needs.
+The chain grows every month, so leave plenty of room to spare. Starting from a snapshot needs extra
+space while it runs, for the downloads, which are deleted afterwards. The seed checks the current
+snapshot's size against your free space before it starts: `docker compose run --rm seed --dry-run`
+shows the numbers and whether they fit.
 
 To keep the data on another disk, set `DATA_ROOT` in `.env` (or `STACKS_DATA_DIR`, `POSTGRES_DATA_DIR`
 and `SIGNER_DATA_DIR` for each part).

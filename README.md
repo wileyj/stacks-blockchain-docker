@@ -6,11 +6,12 @@
 Runs a Stacks blockchain node and the Stacks Blockchain API with Docker Compose. Optionally, it may also run:
 
 - _stacks-signer_ for stackers who sign blocks
-- _caddy proxy_ to expose the API externally
+- _Caddy_ proxy to expose the API externally
 - monitoring with _Prometheus_ and _Grafana_
 
-You need **[Docker Compose 2.24.0 or newer](./docs/docker.md)**, and for mainnet about **1.15 TB** of
-disk ([requirements](./docs/requirements.md)).
+You need **[Docker Compose 2.24.0 or newer](./docs/docker.md)**, and for mainnet **well over a terabyte**
+of disk, more each month as the chain grows ([requirements](./docs/requirements.md)). Starting from a
+snapshot checks your free space against the current snapshot's size first.
 
 You can run it two ways, and switch at any time. Both use the same settings file, `.env`:
 
@@ -23,7 +24,7 @@ You can run it two ways, and switch at any time. Both use the same settings file
 ```bash
 git clone https://github.com/stx-labs/stacks-blockchain-docker && cd stacks-blockchain-docker
 cp sample.env .env          # mainnet, node and API
-docker compose up -d
+docker compose up -d        # syncs from scratch; see "Start from a snapshot" for the faster way
 ```
 
 Or with `sbd`, which asks a few questions, writes `.env` and can download a snapshot for you:
@@ -54,13 +55,14 @@ Syncing mainnet from scratch takes weeks. The `seed` job downloads a recent
 
 ```bash
 docker compose --profile '*' down          # the stack must be stopped
-docker compose run --rm seed --dry-run     # shows the snapshot, its size and your free space
+docker compose run --rm seed --dry-run     # shows the snapshot, its size, your free space and whether it fits
 docker compose run --rm seed               # asks first if there's data to replace
 docker compose up -d
 # with sbd: sbd stop && sbd seed && sbd start
 ```
 
-The download resumes if it's interrupted. Your old data is only replaced once the new data is ready.
+It checks there's room first, and the download resumes if it's interrupted. Your old data is only
+replaced once the new data is ready.
 
 On mainnet, one API index takes about 19 hours to build. Set
 `SEED_DEFER_INDEXES=nft_events_asset_identifier_index` to start the stack without waiting (`sbd init`

@@ -10,19 +10,22 @@ If it's missing or older, install it:
 
 - **Mac or Windows:** [Docker Desktop](https://docs.docker.com/desktop/), which includes Compose.
 - **Linux:** [Docker Engine](https://docs.docker.com/engine/install/) with the Compose plugin. On
-  Debian or Ubuntu that's `sudo apt-get install docker-compose-plugin` once Docker's repository is set
-  up (below).
+  Debian-based systems that's `sudo apt-get install docker-compose-plugin` once Docker's repository is
+  set up (below).
 
-## Debian install
+## Debian and Ubuntu install
 
-This installs Docker, the Compose plugin and git. For other systems, see
+This installs Docker, the Compose plugin and git. It picks Docker's repository for your system
+(`debian` or `ubuntu`) from `/etc/os-release`. On a derivative such as Linux Mint, replace
+`$ID` with `ubuntu` or `debian`, whichever it's based on. For other systems, see
 [Docker's instructions](https://docs.docker.com/engine/install/).
 
 ```bash
 sudo apt-get update && sudo apt-get install -y ca-certificates curl gnupg git
 sudo install -m 0755 -d /etc/apt/keyrings
-curl -fsSL https://download.docker.com/linux/debian/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
-echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/debian $(. /etc/os-release && echo "$VERSION_CODENAME") stable" \
+. /etc/os-release
+curl -fsSL "https://download.docker.com/linux/$ID/gpg" | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
+echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/$ID $VERSION_CODENAME stable" \
   | sudo tee /etc/apt/sources.list.d/docker.list > /dev/null
 sudo apt-get update && sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
 sudo usermod -aG docker $USER     # then log out and back in
