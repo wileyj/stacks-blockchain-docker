@@ -51,15 +51,19 @@ by many nodes and often busy.
 ## Start from a snapshot
 
 Syncing mainnet from scratch takes weeks. The `seed` job downloads a recent
-[Hiro Archive](https://docs.hiro.so/hiro-archive) snapshot instead, which takes a few hours:
+[Hiro Archive](https://docs.hiro.so/hiro-archive) snapshot instead, which takes a few hours.
+
+With Docker Compose:
 
 ```bash
 docker compose --profile '*' down          # the stack must be stopped
 docker compose run --rm seed --dry-run     # shows the snapshot, its size, your free space and whether it fits
 docker compose run --rm seed               # asks first if there's data to replace
 docker compose up -d
-# with sbd: sbd stop && sbd seed && sbd start
 ```
+
+With `sbd`, `sbd init` offers it during setup. Later, run `sbd stop && sbd seed && sbd start`
+(`sbd seed --dry-run` to check first).
 
 It checks there's room first, and the download resumes if it's interrupted. Your old data is only
 replaced once the new data is ready.
