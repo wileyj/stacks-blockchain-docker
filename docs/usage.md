@@ -137,7 +137,7 @@ docker compose run --rm seed --chainstate <file>.tar.zst --pgdump <file>.dump
 # sbd: sbd stop && sbd seed && sbd start
 ```
 
-On mainnet, one API index takes about 19 hours to build. To start the stack without waiting, set
+On mainnet, one API index takes many hours to build. To start the stack without waiting, set
 `SEED_DEFER_INDEXES=nft_events_asset_identifier_index` (or pass `--defer-index`; `sbd init` sets it on
 mainnet). The index is then built in the background (`docker compose logs -f build-indexes`). Until
 it's done, NFT queries by asset are slow, and **don't run `VACUUM` or `ANALYZE` on `nft_events`**: that
