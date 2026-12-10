@@ -13,7 +13,7 @@ import (
 // `sbd update <service>` replaces one running service with its pinned (or a new) image and leaves the
 // rest running (owner, 2026-11-13). Meant for the API and the signer, which get releases more often than
 // the node: the node holds its tip while an event observer is away and catches up when it is back
-// (refactor/15: 162 s after a 15-min API outage, at the backoff cap). Postgres isn't offered: a new major
+// (measured: 162 s after a 15-min API outage, at the backoff cap). Postgres isn't offered: a new major
 // is `sbd db upgrade`.
 
 func init() {

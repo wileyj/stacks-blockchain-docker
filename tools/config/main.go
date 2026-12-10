@@ -1,6 +1,6 @@
 // Command config renders conf/<network>/Config.toml (and Signer.toml when the signer profile is
 // enabled) from the network template (*.sample), the .env values and the user's *.overrides.toml.
-// It runs as the one-shot `config` service on every `docker compose up` (refactor/14 §2.1).
+// It runs as the one-shot `config` service on every `docker compose up`.
 package main
 
 import (

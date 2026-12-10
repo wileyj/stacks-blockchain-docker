@@ -93,7 +93,7 @@ func TestDeploymentKeys(t *testing.T) {
 	}
 	obs := m["events_observer"].([]any)[0].(map[string]any)
 	if obs["timeout_ms"] != int64(60000) {
-		t.Errorf("API observer timeout_ms = %v, want 60000 (D55)", obs["timeout_ms"])
+		t.Errorf("API observer timeout_ms = %v, want 60000", obs["timeout_ms"])
 	}
 
 	// testnet uses TBTC_* and keeps the template's network definition

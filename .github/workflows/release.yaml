@@ -1,4 +1,4 @@
-## Release (refactor/11 §D.1 phase 4): on a pushed v* tag only. Publishes the sbd binary as a GitHub
+## Release: on a pushed v* tag only. Publishes the sbd binary as a GitHub
 ## Release and the sbd image to ghcr.io/<owner>/sbd. A tag with a suffix (v1.2.3-rc.1) is a prerelease
 ## and doesn't move the image's `latest`. Write access is granted per job, only where it publishes.
 ## For now Linux x86-64 only (owner, 2026-11-02); the code also builds for darwin, windows, freebsd and

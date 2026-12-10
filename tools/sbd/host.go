@@ -131,7 +131,7 @@ func dockerInfo(d Docker) (DockerInfo, error) {
 	return info, json.Unmarshal(out, &info)
 }
 
-// hostChecks replace manage.sh's arm64 prompt with advice that applies to every OS (refactor/14 §5):
+// hostChecks replace manage.sh's arm64 prompt with advice that applies to every OS:
 // memory and CPUs available to Docker, and Docker Desktop's slow bind mounts for chain data.
 func hostChecks(c *Ctx, info DockerInfo, profiles []string) []Check {
 	var checks []Check

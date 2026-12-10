@@ -4,7 +4,7 @@
 //	docker compose --profile '*' down
 //	docker compose run --rm seed [--dry-run] [--yes] [--keep-downloads] [--force] [--chainstate F --pgdump F]
 //
-// Order: refuse while the stack is up -> select the snapshot (refactor/11 Q24) -> confirm -> download
+// Order: refuse while the stack is up -> select the snapshot -> confirm -> download
 // both files in parallel, hashing while writing (resumable) -> extract the chainstate and restore the
 // dump in parallel, each into a staging dir inside its data dir -> only then swap them in. The data
 // dirs themselves are never removed (they may be mount points), and a failure leaves the old data.
@@ -35,7 +35,7 @@ const (
 	downloadDir = "/downloads"
 )
 
-// exitError carries the exit code: 2 for refusals and bad input, 1 for operational failures (Q1/Q12).
+// exitError carries the exit code: 2 for refusals and bad input, 1 for operational failures, as sbd.
 type exitError struct {
 	code int
 	msg  string
@@ -404,7 +404,7 @@ func localPair(network string, pins Pins, o options) (fileJob, fileJob, error) {
 }
 
 // guardNotRunning refuses while any stack service is up: their names resolve on the compose network
-// only while their containers run (refactor/14 R5: the guard lives in the job, not in a CLI).
+// only while their containers run (the guard lives in the job, not in a CLI, so plain Compose is as safe).
 func guardNotRunning(job string) error {
 	var up []string
 	for _, svc := range []string{"stacks-blockchain", "stacks-blockchain-api", "postgres", "stacks-signer"} {
@@ -457,7 +457,7 @@ func printPlan(chain, dump fileJob, replace bool) {
 	}
 }
 
-// confirm asks before a destructive step; without a TTY it needs --yes / CONFIRM=yes (Q12, exit 2).
+// confirm asks before a destructive step; without a TTY it needs --yes / CONFIRM=yes (exit 2).
 func confirm(yes bool, action string) error {
 	if yes {
 		return nil

@@ -1,4 +1,4 @@
-## Phase 0 safety net (refactor/11-refactor-guidance.md §D.1, §E).
+## Checks on every push and PR: lint, the compose configurations, the Go tools and a boot test.
 ## Every script under .github/ci/ also runs locally; none of them touch the repo's .env, conf/ or persistent-data/.
 name: CI
 
@@ -44,7 +44,7 @@ jobs:
       - name: render with the config job, validate with the pinned images
         run: .github/ci/check-config.sh mainnet testnet
 
-  ## Plain `docker compose` from the repo root, no CLI (refactor/14 §2.1 R7). Also builds the
+  ## Plain `docker compose` from the repo root, no CLI. Also builds the
   ## config renderer image, which runs its unit tests during the build.
   compose-boot:
     name: compose-only boot (${{ matrix.network }} ${{ matrix.profiles }})

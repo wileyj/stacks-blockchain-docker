@@ -11,7 +11,7 @@ import (
 )
 
 // statusRun is `docker compose ps` with the network and profiles, and the exit status scripts poll:
-// 0 = running, 1 = not running (refactor/11 §A.4).
+// 0 = running, 1 = not running.
 func statusRun(c *Ctx, args []string) (int, error) {
 	if len(args) > 0 && args[0] != "--json" {
 		return 2, usagef("status: unexpected argument %q", args[0])
@@ -75,7 +75,7 @@ type Check struct {
 	Detail string `json:"detail,omitempty"`
 }
 
-// Compose versions (refactor/14 §5): configs.content and config mount targets need 2.24.0; 2.27.2
+// Compose versions: configs.content and config mount targets need 2.24.0; 2.27.2
 // fixed COMPOSE_PROFILES from .env.
 var (
 	minCompose         = [3]int{2, 24, 0}
@@ -104,7 +104,7 @@ func less(a, b [3]int) bool {
 	return false
 }
 
-// Doctor runs the preflight checks (refactor/14 R6). It never changes anything.
+// Doctor runs the preflight checks. It never changes anything.
 func Doctor(c *Ctx) []Check {
 	var checks []Check
 	add := func(level, what, detail string) { checks = append(checks, Check{level, what, detail}) }
@@ -168,7 +168,7 @@ func Doctor(c *Ctx) []Check {
 		add("ok", "compose project", "valid")
 	}
 
-	// Removing a profile from COMPOSE_PROFILES doesn't stop its containers (refactor/14 §2.1)
+	// Removing a profile from COMPOSE_PROFILES doesn't stop its containers
 	if up, err := running(c.Docker); err == nil && len(up) > 0 {
 		if svc, err := Services(c.Docker); err == nil {
 			var stray []string

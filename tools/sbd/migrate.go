@@ -11,7 +11,7 @@ import (
 )
 
 // migratePlan brings an install from before the compose-first layout up to date without moving any
-// data (refactor/14 §8). It edits .env and carries a hand-edited Config.toml's settings over; the rest
+// data. It edits .env and carries a hand-edited Config.toml's settings over; the rest
 // are notes.
 //   - COMPOSE_PROFILES: an old .env has none, and then `docker compose up -d` starts nothing but the
 //     config job. It is set to node,api, plus signer when the old Config.toml had the signer on.

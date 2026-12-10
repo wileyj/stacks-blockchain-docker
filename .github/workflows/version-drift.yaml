@@ -1,4 +1,4 @@
-## Tier 0 version check (refactor/HANDOFF.md, owner 2026-12-03). Reports when stacks-core, stacks-signer or
+## Read-only version check (owner, 2026-12-03). Reports when stacks-core, stacks-signer or
 ## the API has a release newer than sample.env's pins (and its image is published) by failing this
 ## workflow, which notifies by the usual "workflow failed" email. It never writes: read-only token, no
 ## secrets, no branch pushes, no PRs. Bump the pins by hand: read the release notes (hard forks need

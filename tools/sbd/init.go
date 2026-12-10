@@ -19,7 +19,7 @@ import (
 	"golang.org/x/term"
 )
 
-// `sbd init`: first-time setup (refactor/13 §1; owner, 2026-11-05: "init", still needed). It asks for
+// `sbd init`: first-time setup (owner, 2026-11-05: "init", still needed). It asks for
 // the network, the services and their settings, shows every change, and writes .env (and nothing
 // else: everything it does can be done by editing .env by hand). Secrets it can choose itself are
 // generated instead of left at their sample defaults. Non-interactive: --from answers.env (KEY=VALUE,

@@ -20,7 +20,7 @@ import (
 	"time"
 )
 
-// Data for `sbd ui` (refactor/13 T6–T8): the docker CLI for containers, stats and logs, and plain HTTP
+// Data for `sbd ui`: the docker CLI for containers, stats and logs, and plain HTTP
 // to the node and API on this host. Nothing here changes anything.
 
 // Sync rules (owner, 2026-11-09). Nakamoto blocks come every few seconds, so a node at the tip always
@@ -586,7 +586,7 @@ func sparkline(vals []float64, width int) string {
 }
 
 // blockBuckets turns tip-height samples into blocks per bucket of `per` samples, complete buckets only
-// (a partial one would read as a slowdown). Blocks arrive every ~10 s (refactor/15: median 9.7 s), so
+// (a partial one would read as a slowdown). Blocks arrive every ~10 s (measured: median 9.7 s), so
 // buckets of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties at least one.
 //
 // Buckets are counted back from the newest sample (found by review, 2026-12-08): counted from the
@@ -724,7 +724,7 @@ func rate(b float64) string {
 	return fmt.Sprintf("%.0f", b)
 }
 
-// signerInfo is one poll of the signer's /metrics (refactor/13 T10: the signer panel).
+// signerInfo is one poll of the signer's /metrics (the SIGNER panel).
 type signerInfo struct {
 	Err                  string
 	NodeHeight, Cycle    int64

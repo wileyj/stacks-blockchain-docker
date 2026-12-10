@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-// Env is the project's .env: the only place settings live (refactor/14 R2). Compose reads the same
+// Env is the project's .env: the only place settings live. Compose reads the same
 // file, so sbd parses the subset of the dotenv format Compose accepts and edits it line by line,
 // keeping comments, order and unrelated lines exactly as they were.
 type Env struct {
@@ -86,8 +86,8 @@ func (e *Env) Set(key, value string) bool {
 	return true
 }
 
-// Save writes the file. With backup, it first copies the current file to .env.save (refactor/11
-// §A.11); a command that makes several edits backs up once, so .env.save is the state before it.
+// Save writes the file. With backup, it first copies the current file to .env.save; a command that
+// makes several edits backs up once, so .env.save is the state before it.
 func (e *Env) Save(backup bool) error {
 	if old, err := os.ReadFile(e.Path); err == nil && backup {
 		if err := os.WriteFile(e.Path+".save", old, 0o600); err != nil {

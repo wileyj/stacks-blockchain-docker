@@ -36,7 +36,7 @@ for n in mainnet testnet; do
 done
 unset COMPOSE_PROFILES
 
-# refactor/12 acceptance 5: no secret from .env reaches a monitoring container. postgres-exporter needs
+# No secret from .env reaches a monitoring container. postgres-exporter needs
 # the database credentials and Grafana its own admin password; nothing else may carry a secret.
 total=$((total + 1))
 secrets_env="$(mktemp)"

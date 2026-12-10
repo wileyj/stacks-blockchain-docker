@@ -69,7 +69,7 @@ func SettingsFromEnv(getenv func(string) string) (Settings, error) {
 			s.Profiles[p] = true
 		}
 	}
-	// The node and the API always run (owner, 2026-11-06, Q19 revised); sbd refuses the same
+	// The node and the API always run (owner, 2026-11-06); sbd refuses the same
 	if !s.Profiles["node"] || !s.Profiles["api"] {
 		return s, fmt.Errorf("COMPOSE_PROFILES=%q must include node and api (they always run); add any of signer, proxy, monitoring", getenv("COMPOSE_PROFILES"))
 	}
@@ -166,7 +166,7 @@ func checkP2PAddress(a string) error {
 }
 
 // Observers returns the [[events_observer]] entries for the enabled profiles, so the node never
-// blocks on an observer that isn't running (D46, #153).
+// blocks on an observer that isn't running (upstream issue #153).
 func (s Settings) Observers() []any {
 	var obs []any
 	if s.Profiles["api"] {
@@ -200,7 +200,7 @@ func RenderNode(tmpl, overrides []byte, s Settings, source string) ([]byte, erro
 	if err := setInt(burn, "peer_port", s.BTCP2PPort); err != nil {
 		return nil, err
 	}
-	// A follower needs no bitcoind RPC credentials (refactor/15 P1), and this repo doesn't run miners
+	// A follower needs no bitcoind RPC credentials, and this repo doesn't run miners
 	// (owner, 2026-11-29): a miner puts burnchain.username/password in Config.overrides.toml
 	delete(burn, "username")
 	delete(burn, "password")

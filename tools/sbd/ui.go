@@ -22,7 +22,7 @@ import (
 	"golang.org/x/term"
 )
 
-// `sbd ui` is the live dashboard (refactor/13 §2, T6–T8). It reads the stack and runs the routine
+// `sbd ui` is the live dashboard. It reads the stack and runs the routine
 // actions as the CLI itself (`sbd start` etc.), so the two can never disagree; everything destructive
 // stays CLI-only. Quitting leaves the stack running.
 
@@ -1086,8 +1086,8 @@ func window(r *ring) (float64, time.Duration) {
 	return v[len(v)-1] - v[0], time.Duration(len(v)-1) * pollTime
 }
 
-// signerLines: the signer's view of the node, its cycle, and the block responses it sent (refactor/13
-// T10). Whether it is registered in the cycle's signer set isn't shown: that needs its public key.
+// signerLines: the signer's view of the node, its cycle, and the block responses it sent. Whether it
+// is registered in the cycle's signer set isn't shown: that needs its public key.
 func (m *uiModel) signerLines() []string {
 	si := m.signer
 	switch {

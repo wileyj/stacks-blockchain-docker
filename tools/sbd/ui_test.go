@@ -410,7 +410,7 @@ func TestKeys(t *testing.T) {
 }
 
 func TestActionsAreCLICommands(t *testing.T) {
-	// Every dashboard action is an sbd command that has a plan (refactor/13 acceptance 4)
+	// Every dashboard action is an sbd command that has a plan
 	for key, args := range actions {
 		if cmd := lookup(args[0]); cmd == nil || cmd.Plan == nil {
 			t.Errorf("%s: sbd %v is not a planned command", key, args)

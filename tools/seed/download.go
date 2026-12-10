@@ -34,7 +34,7 @@ type Progress struct {
 }
 
 // RemoteSize returns a file's size from a 1-byte ranged GET: archive.hiro.so answers HEAD with 403
-// (pre-signed redirects), so Content-Length from HEAD is unusable (refactor/09 D53). ranges reports
+// (pre-signed redirects), so Content-Length from HEAD is unusable. ranges reports
 // whether the server honours Range requests (needed for resuming and parallel downloads).
 func (d *Downloader) RemoteSize(ctx context.Context, url string) (size int64, ranges bool, err error) {
 	err = d.retry(ctx, url, func() error {

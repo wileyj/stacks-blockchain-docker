@@ -54,7 +54,7 @@ type Command struct {
 	Run func(c *Ctx, args []string) (int, error)
 }
 
-// usageError exits 2 (refactor/11 Q1); everything else that fails exits 1.
+// usageError exits 2; everything else that fails exits 1.
 type usageError struct{ msg string }
 
 func (e usageError) Error() string { return e.msg }
@@ -122,7 +122,7 @@ type listFlag []string
 func (l *listFlag) String() string     { return strings.Join(*l, ",") }
 func (l *listFlag) Set(v string) error { *l = append(*l, List(v)...); return nil }
 
-// refuseIfRunning is the CLI's friendly form of the guard the jobs carry themselves (refactor/14 R5).
+// refuseIfRunning is the CLI's friendly form of the guard the jobs carry themselves.
 func refuseIfRunning(what string) func(c *Ctx, args []string) error {
 	return func(c *Ctx, _ []string) error {
 		up, err := running(c.Docker)
@@ -146,7 +146,7 @@ func names(cs []Container) string {
 	return strings.Join(n, ", ")
 }
 
-// startPlan selects the network and services (persisted in .env, refactor/14 R2) and starts them.
+// startPlan selects the network and services (persisted in .env) and starts them.
 func startPlan(c *Ctx, args []string) (Plan, error) {
 	fs := flag.NewFlagSet("start", flag.ContinueOnError)
 	network := fs.String("network", "", "")

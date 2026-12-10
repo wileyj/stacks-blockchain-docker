@@ -16,8 +16,8 @@ import (
 // fetchSegmented downloads url with d.Connections parallel Range requests, chunk by chunk, and still
 // hashes while downloading: a hasher reads each chunk back in order right after it is written (from
 // the page cache). One stream from the archive runs at about 44 MB/s; four saturate a 1 Gbit/s link
-// (refactor/15 "Phase 3c"). Finished chunks are recorded in <dest>.parts, so an interrupted download
-// resumes where it stopped.
+// (measured). Finished chunks are recorded in <dest>.parts, so an interrupted download resumes where
+// it stopped.
 func (d *Downloader) fetchSegmented(ctx context.Context, url, dest string, p *Progress) (string, error) {
 	size := p.Total
 	chunk := d.ChunkSize

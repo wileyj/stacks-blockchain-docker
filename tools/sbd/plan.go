@@ -12,7 +12,7 @@ import (
 )
 
 // A Plan is what a command does, as steps a user could perform by hand: .env edits and `docker
-// compose` commands (refactor/14 R4). `sbd plan <cmd>` / `--dry-run` prints it, and running the
+// compose` commands. `sbd plan <cmd>` / `--dry-run` prints it, and running the
 // command executes exactly these steps.
 type Plan []Step
 

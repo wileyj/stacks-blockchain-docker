@@ -306,7 +306,7 @@ func TestFindProject(t *testing.T) {
 	}
 }
 
-// Every compose command sbd runs is documented for plain-Compose users (refactor/14 R4): each plan
+// Every compose command sbd runs is documented for plain-Compose users: each plan
 // line, with service and container names replaced by placeholders, appears in docs/usage.md.
 func TestPlansAreDocumented(t *testing.T) {
 	doc, err := os.ReadFile("../../docs/usage.md")

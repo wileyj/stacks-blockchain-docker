@@ -19,7 +19,7 @@ import (
 // Config.overrides.toml.suggested, for the user to review. It never writes Config.overrides.toml.
 //
 // Not carried over: keys the upstream network definition sets (bootstrap node, epochs, balances,
-// conf/upstream/; refactor/11 Q27), since an old copy of those is what broke testnet (D50), and the
+// conf/upstream/), since an old copy of those is what broke testnet, and the
 // [[events_observer]] entries this job renders itself. Keys the new config doesn't have at all are
 // included but listed in the header: the node rejects unknown keys (config-check), so check each one.
 // Keys rendered from .env aren't carried over either (an override would pin them): they are reported
