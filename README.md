@@ -21,6 +21,7 @@ You can run it two ways, and switch at any time. Both use the same settings file
 
 ## Quickstart
 
+Clone the repo, then:
 ```bash
 cd stacks-blockchain-docker
 cp sample.env .env          # mainnet, node and API
