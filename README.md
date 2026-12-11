@@ -22,7 +22,7 @@ You can run it two ways, and switch at any time. Both use the same settings file
 ## Quickstart
 
 ```bash
-git clone https://github.com/stx-labs/stacks-blockchain-docker && cd stacks-blockchain-docker
+cd stacks-blockchain-docker
 cp sample.env .env          # mainnet, node and API
 docker compose up -d        # syncs from scratch; see "Start from a snapshot" for the faster way
 ```
