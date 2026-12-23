@@ -5,7 +5,7 @@
 #
 # Usage: ./scripts/build-sbd.sh [output path]
 #
-# Releases publish no binaries (.github/workflows/release.yaml): building it here is how to get sbd.
+# No binaries are published: building it here is how to get sbd.
 set -euo pipefail
 
 REPO="$(cd -- "$(dirname "${0}")/.." >/dev/null 2>&1 ; pwd -P)"
