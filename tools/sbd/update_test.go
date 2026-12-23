@@ -254,3 +254,22 @@ func TestRestartServices(t *testing.T) {
 		t.Errorf("full restart:\n%s", out)
 	}
 }
+
+// Restarting postgres stops the API first and starts it once postgres is healthy, so the API doesn't
+// crash on a closed connection (owner, 2026-12-23)
+func TestRestartPostgresHoldsTheAPI(t *testing.T) {
+	dir := project(t, sampleEnv)
+	ps := `{"Service":"postgres","Name":"postgres","State":"running","Image":"postgres:17-alpine"}
+{"Service":"stacks-blockchain-api","Name":"stacks-blockchain-api","State":"running","Image":"hirosystems/stacks-blockchain-api:9.10.2"}`
+	_, out, _ := sbd(t, dir, &fakeDocker{ps: ps}, "plan", "restart", "postgres")
+	want := "docker compose run --rm config\n# the API stops first and starts again once postgres is healthy; stacks-core waits for it\n" +
+		"docker compose stop stacks-blockchain-api\ndocker compose up -d --no-deps --force-recreate --wait postgres\n" +
+		"docker compose start stacks-blockchain-api\n"
+	if out != want {
+		t.Errorf("got:\n%s\nwant:\n%s", out, want)
+	}
+	// With the API named too, both are recreated together, as before
+	if _, out, _ := sbd(t, dir, &fakeDocker{ps: ps}, "plan", "restart", "postgres", "api"); strings.Contains(out, "stop stacks-blockchain-api") {
+		t.Errorf("both named:\n%s", out)
+	}
+}
