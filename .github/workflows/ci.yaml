@@ -46,6 +46,9 @@ jobs:
       - name: lint (dclint, yamllint, hadolint)
         if: steps.changes.outputs.stack == 'true'
         run: .github/ci/lint.sh
+      - name: version check (synthetic releases, no network)
+        if: steps.changes.outputs.stack == 'true'
+        run: .github/ci/check-versions-test.sh
       - name: build the seed job image (runs its unit tests)
         if: steps.changes.outputs.seed == 'true'
         run: docker build -q -f tools/seed/Dockerfile -t seed-ci .
