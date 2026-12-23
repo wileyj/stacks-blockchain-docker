@@ -82,8 +82,8 @@ func TestUpdateKeys(t *testing.T) {
 		t.Error("the keys don't offer u")
 	}
 	m.key("u")
-	if len(m.choosing) != 3 || !strings.Contains(chooserLine(m.choosing), "a) all: stacks-core 4.1.1, the signer 4.1.1, the API 9.11.0   1) stacks-core 4.1.1, the signer 4.1.1   2) the API 9.11.0   esc) cancel") {
-		t.Fatalf("menu: %s", chooserLine(m.choosing))
+	if len(m.choosing) != 3 || !strings.Contains(chooserLine("Update which?", m.choosing), "a) all: stacks-core 4.1.1, the signer 4.1.1, the API 9.11.0   1) stacks-core 4.1.1, the signer 4.1.1   2) the API 9.11.0   esc) cancel") {
+		t.Fatalf("menu: %s", chooserLine("Update which?", m.choosing))
 	}
 	m.key("2")
 	if m.confirm != "u" || !slices.Equal(m.pending.args, []string{"api=9.11.0"}) {

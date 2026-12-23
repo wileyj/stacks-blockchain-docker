@@ -356,8 +356,9 @@ type uiModel struct {
 	warnOnly                bool
 	logView                 bool          // the full-screen log view; logs are followed only while it is open
 	confirm                 string        // the action awaiting y/N
-	choosing                []updateOffer // the u menu, while it's open
-	pending                 updateOffer   // the update awaiting y/N (confirm "u")
+	choosing                []updateOffer // the u or r menu, while it's open
+	menuTitle               string        // its question
+	pending                 updateOffer   // the update or restart awaiting y/N (confirm "u")
 	help                    bool
 	status                  string   // result of the last action
 	repo, build             string   // the checkout's and sbd's commits (commit.go)
@@ -437,7 +438,6 @@ var actions = map[string][]string{
 
 var confirmText = map[string]string{
 	"x": "Stop the stack? stacks-core stops first (up to STACKS_SHUTDOWN_TIMEOUT). y/N",
-	"r": "Restart the stack? stacks-core is offline until it's back. y/N",
 }
 
 // confirmPrompt is the y/N question before an action.
@@ -457,7 +457,7 @@ func (m *uiModel) confirmPrompt(key string) string {
 func (m *uiModel) run(key string) tea.Cmd {
 	args := actions[key]
 	if key == "u" {
-		args = append([]string{"update"}, m.pending.args...)
+		args = m.pending.command()
 	}
 	// In the log view, the export is of the service shown
 	if key == "e" && m.logView {
@@ -575,8 +575,10 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "?", "h":
 		m.help = true
-	case "x", "r", "e":
+	case "x", "e":
 		m.confirm = k
+	case "r":
+		m.choosing, m.menuTitle = m.restartOffers(), "Restart which?"
 	case "u":
 		switch offers := m.updateOffers(); len(offers) {
 		case 0:
@@ -587,7 +589,7 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 		case 1:
 			m.pending, m.confirm = offers[0], "u"
 		default:
-			m.choosing = offers
+			m.choosing, m.menuTitle = offers, "Update which?"
 		}
 	case "s", "p":
 		return m, m.run(k)
@@ -751,7 +753,7 @@ func (m *uiModel) bottom(keys string, w int) []string {
 	var b []string
 	switch {
 	case len(m.choosing) > 0:
-		for _, l := range wrapText(chooserLine(m.choosing), w) {
+		for _, l := range wrapText(chooserLine(m.menuTitle, m.choosing), w) {
 			b = append(b, stWarn.Render(l))
 		}
 	case m.confirm != "":
@@ -1072,7 +1074,7 @@ func (m *uiModel) helpLines() []string {
 		"",
 		"  s  start      sbd start (the services in COMPOSE_PROFILES)",
 		"  x  stop       sbd stop (asks first; stacks-core stops first)",
-		"  r  restart    sbd restart (asks first)",
+		"  r  restart    asks: what needs it (d), the whole stack (a), or one service",
 		"  p  pull       sbd pull (then restart to use the new images)",
 		"  u  update     sbd update (asks first): to this repo's pin or the latest release,",
 		"                whichever is newer; a for all at once (one stacks-core restart)",
