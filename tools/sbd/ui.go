@@ -536,9 +536,15 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.status = "sbd " + msg.name + ": " + msg.err.Error()
 		}
+		// What compose would recreate was measured before the action (every 5 minutes): drop it, and
+		// measure again now, or a service just restarted still shows as needing it (owner, 2026-12-23)
+		m.drift.recreate = nil
+		c := m.c
+		redrift := func() tea.Msg { return collectDrift(c) }
 		if m.logView {
-			return m, m.followLogs()
+			return m, tea.Batch(m.followLogs(), redrift)
 		}
+		return m, redrift
 	case tea.KeyPressMsg:
 		return m.key(msg.String())
 	}

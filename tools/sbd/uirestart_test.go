@@ -91,3 +91,17 @@ func TestImagePulled(t *testing.T) {
 		t.Errorf("VERSION:\n%s", out)
 	}
 }
+
+// After an action, the drift measured before it is dropped and measured again
+func TestActionRedrifts(t *testing.T) {
+	m := uiFixture(t)
+	m.c.Docker = &dryRunDocker{}
+	m.drift.recreate = []string{"postgres"}
+	_, cmd := m.Update(actionMsg{name: "restart postgres"})
+	if m.drift.recreate != nil || cmd == nil {
+		t.Fatalf("recreate %v, cmd %v", m.drift.recreate, cmd)
+	}
+	if _, ok := cmd().(driftMsg); !ok {
+		t.Error("the command doesn't measure the drift again")
+	}
+}
