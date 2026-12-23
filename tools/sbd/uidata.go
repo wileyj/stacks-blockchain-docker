@@ -553,17 +553,27 @@ var warnRe = regexp.MustCompile(`(?i)\b(WARN|WARNING|ERRO|ERROR|FATAL|CRIT|PANIC
 
 // ring keeps the last len(v) samples.
 type ring struct {
-	v    []float64
-	next int
-	full bool
+	v     []float64
+	next  int
+	full  bool
+	total int // samples ever added: values()[0] is sample total-len(values())
 }
 
 func newRing(n int) *ring { return &ring{v: make([]float64, n)} }
 
 func (r *ring) add(x float64) {
 	r.v[r.next] = x
+	r.total++
 	r.next = (r.next + 1) % len(r.v)
 	r.full = r.full || r.next == 0
+}
+
+// start is the absolute index (counted from the first sample) of the oldest value.
+func (r *ring) start() int {
+	if r.full {
+		return r.total - len(r.v)
+	}
+	return r.total - r.next
 }
 
 // values returns the samples, oldest first.
@@ -596,35 +606,46 @@ func sparkline(vals []float64, width int) string {
 	return b.String()
 }
 
-// blockBuckets turns tip-height samples into blocks per bucket of `per` samples, complete buckets only
-// (a partial one would read as a slowdown). Blocks arrive every ~10 s (measured: median 9.7 s), so
-// buckets of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties at least one.
-//
-// Buckets are counted back from the newest sample (found by review, 2026-12-08): counted from the
-// oldest, a full hour gave 23 bars, never drew the newest 2.5 minutes, and left the first bar's dot
-// that the help calls "not seen yet" showing for good.
-func blockBuckets(tips []float64, per int) []float64 {
+// The HOST graphs' bars sit on fixed boundaries, every `per` samples counted from the dashboard's first
+// sample (start is the absolute index of vals[0]), so a finished bar never changes and the line moves
+// one bar left as each completes (owner, 2026-12-23). Counted back from the newest sample instead, every
+// bar's window slid at each poll and a peak wandered between bars. Only complete bars are drawn: a
+// partial one would read as a slowdown.
+
+// blockBuckets turns tip-height samples into blocks per bar. Blocks arrive every ~10 s (measured: median
+// 9.7 s), so bars of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties one.
+func blockBuckets(tips []float64, start, per int) []float64 {
 	var b []float64
-	for end := len(tips) - 1; end-per >= 0; end -= per {
-		b = append(b, max(tips[end]-tips[end-per], 0))
+	for i := range tips {
+		if (start+i)%per == 0 && i+per < len(tips) {
+			b = append(b, max(tips[i+per]-tips[i], 0))
+		}
 	}
-	slices.Reverse(b)
 	return b
 }
 
-// meanBuckets averages samples per bucket of `per`, oldest first, complete buckets only (as blockBuckets,
-// so the two graphs' bars cover the same minutes).
-func meanBuckets(vals []float64, per int) []float64 {
+// meanBuckets averages the samples of each bar, on the same boundaries as blockBuckets, so the two
+// graphs' bars cover the same minutes.
+func meanBuckets(vals []float64, start, per int) []float64 {
 	var b []float64
-	for end := len(vals) - 1; end-per >= 0; end -= per {
-		sum := 0.0
-		for _, v := range vals[end-per+1 : end+1] {
-			sum += v
+	for i := range vals {
+		if (start+i)%per == 0 && i+per < len(vals) {
+			sum := 0.0
+			for _, v := range vals[i+1 : i+per+1] {
+				sum += v
+			}
+			b = append(b, sum/float64(per))
 		}
-		b = append(b, sum/float64(per))
 	}
-	slices.Reverse(b)
 	return b
+}
+
+// lastN is the newest n of vals.
+func lastN(vals []float64, n int) []float64 {
+	if len(vals) > n {
+		return vals[len(vals)-n:]
+	}
+	return vals
 }
 
 // padLeft fills a graph narrower than width with dim dots on the left, so graphs of the same width

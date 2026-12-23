@@ -34,7 +34,7 @@ const (
 	graphWidth   = 24  // bars: the last hour ((histLen-1) / blockBucket)
 	signerWindow = 120 // 10 min at the 5 s poll
 	logKeep      = 500
-	histLen      = 721 // 1 h at the 5 s chain poll, plus one: 24 bars of block counts need 720 intervals
+	histLen      = 750 // 1 h at the 5 s chain poll and one bar more: 24 bars on fixed boundaries always fit
 	pollTime     = 5 * time.Second
 	peersPoll    = 30 * time.Second // /v2/neighbors: peer counts change slowly
 )
@@ -972,7 +972,7 @@ func (m *uiModel) hostLines() []string {
 	if len(cpu) > 0 {
 		// The last hour in 24 bars of 2.5 min (the average of each), like the blocks graph below, scaled
 		// to the typical high: a busier bar than that is full, and the hour's peak is named
-		buckets := meanBuckets(cpu, blockBucket)
+		buckets := lastN(meanBuckets(cpu, m.cpuHist.start(), blockBucket), graphWidth)
 		top, line := typicalHigh(buckets), fmt.Sprintf("%.0f%%", cpu[len(cpu)-1])
 		if len(buckets) > 0 && slices.Max(buckets) > top {
 			line += fmt.Sprintf(" (peak %.0f%%)", slices.Max(buckets))
@@ -981,7 +981,7 @@ func (m *uiModel) hostLines() []string {
 	}
 	// Blocks per 2.5 min over the last hour (24 bars), and the last minute's rate
 	if tips := m.tipHist.values(); len(tips) > 12 {
-		bars := padLeft(sparkline0(blockBuckets(tips, blockBucket), graphWidth), graphWidth)
+		bars := padLeft(sparkline0(lastN(blockBuckets(tips, m.tipHist.start(), blockBucket), graphWidth), graphWidth), graphWidth)
 		l = append(l, fmt.Sprintf("blocks  %s %.0f/min", bars, tips[len(tips)-1]-tips[len(tips)-13]))
 	}
 	return l

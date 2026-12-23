@@ -26,6 +26,7 @@ func TestCPUGraphScale(t *testing.T) {
 	// In the dashboard: the line names the peak
 	m := uiFixture(t)
 	m.cpuHist = newRing(histLen)
+	m.cpuHist.add(0) // bars sit on boundaries from the first sample: each group of 30 is then one bar
 	for _, v := range bucketsIn {
 		for range blockBucket {
 			m.cpuHist.add(v)
