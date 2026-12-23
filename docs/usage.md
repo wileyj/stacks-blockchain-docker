@@ -84,6 +84,8 @@ By default, services are only reachable from localhost (`127.0.0.1`), except sta
 `sbd ui` shows the stack live in the terminal, however it was started. The header ends with the
 commit the checkout is at; PROBLEMS says when `sbd` was built from another one and needs rebuilding.
 
+![sbd ui on a synced mainnet stack: services, chain, host, PoX and problems](./images/sbd-ui.png)
+
 - **Services:** version, state, health, uptime, CPU, memory, disk activity, restarts. With
   `SBD_UI_CHECK_RELEASES=1`, the stacks-core, signer and API versions are green when current and yellow with ↑
   when a newer release is out (`u` updates it, see [Upgrading](./upgrade.md#one-service-or-several)). If the check can't reach GitHub, the
@@ -99,6 +101,8 @@ commit the checkout is at; PROBLEMS says when `sbd` was built from another one a
 Keys: `l` opens a service's log (`w` shows only warnings and errors), `s`/`x`/`p` start, stop and pull,
 `r` restarts (what needs it, the whole stack, or one service), `u` updates (when a newer version is out),
 `e` saves the logs, and `q` quits and leaves the stack running.
+
+![The restart menu: what needs it, the whole stack, or one service](./images/sbd-ui-restart.png)
 
 "Synced" means the latest block is under 5 minutes old. To compare with a public node instead, set
 `SBD_UI_REFERENCE_API=https://api.hiro.so`. Without it, the dashboard makes no outside calls.

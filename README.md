@@ -18,6 +18,8 @@ You can run it two ways, and switch at any time. Both use the same settings file
 - **Docker Compose** on its own. Everything works this way.
 - **`sbd`**, an optional helper. It runs the same Compose commands, and adds setup questions, checks and a live dashboard.
 
+[![sbd ui, the live dashboard: services, chain, host and PoX, with the restart menu](./docs/images/sbd-ui.gif)](./docs/usage.md#dashboard)
+
 ## Quickstart
 
 Clone the repo, then:
