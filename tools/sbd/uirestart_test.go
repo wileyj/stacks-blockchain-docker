@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
@@ -54,5 +55,39 @@ func TestRestartOffers(t *testing.T) {
 	// An update offer still runs sbd update
 	if c := (updateOffer{args: []string{"node=4.1.1"}}).command(); !slices.Equal(c, []string{"update", "node=4.1.1"}) {
 		t.Errorf("update: %v", c)
+	}
+}
+
+// A newer image pulled for a running container's tag (owner, 2026-12-23: postgres showed "f9cf3e…" in
+// VERSION): show the tag with *, say why it needs a restart, and offer it under "what needs it"
+func TestImagePulled(t *testing.T) {
+	d := &fakeDocker{
+		ps: `{"Service":"postgres","Name":"postgres","State":"running","Image":"sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73"}
+{"Service":"stacks-blockchain","Name":"stacks-blockchain","State":"running","Image":"ghcr.io/stacks-network/stacks-core:4.1.1"}`,
+		inspect: `[{"Name":"/postgres","Config":{"Image":"postgres:17-alpine"}},{"Name":"/stacks-blockchain","Config":{"Image":"ghcr.io/stacks-network/stacks-core:4.1.1"}}]`,
+	}
+	svcs, err := collectServices(d)
+	if err != nil || len(svcs) != 2 {
+		t.Fatal(err, svcs)
+	}
+	if svcs[0].Image != "postgres:17-alpine" || !svcs[0].ImagePulled || svcs[1].ImagePulled {
+		t.Fatalf("%+v", svcs)
+	}
+	m := uiFixture(t)
+	m.svcs = svcs
+	m.drift.recreate = []string{"postgres"} // compose would recreate it, for the newer image
+	var got []string
+	m.driftProblems(func(_ int, f string, a ...any) { got = append(got, fmt.Sprintf(f, a...)) })
+	all := strings.Join(got, " | ")
+	if !strings.Contains(all, `postgres runs an older postgres:17-alpine image than the one pulled since: press "r" to restart it`) ||
+		strings.Contains(all, "older configuration") {
+		t.Errorf("%s", all)
+	}
+	if o := m.restartOffers(); o[0].key != "d" || !slices.Equal(o[0].args, []string{"postgres"}) {
+		t.Errorf("what needs it: %+v", o[0])
+	}
+	m.w, m.h = 100, 40
+	if out := ansi.Strip(m.render()); !strings.Contains(out, "postgres               17*") {
+		t.Errorf("VERSION:\n%s", out)
 	}
 }

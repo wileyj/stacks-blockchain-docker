@@ -860,7 +860,9 @@ func (m *uiModel) serviceLines(w int) []string {
 			rl = lvWarn
 		}
 		ver := imageVersion(s.Image)
-		if _, tracked := releaseOf[s.Service]; tracked && ver != "" && m.latest[releaseOf[s.Service]] != "" {
+		if s.ImagePulled && ver != "" {
+			ver = level(ver+"*", lvWarn)
+		} else if _, tracked := releaseOf[s.Service]; tracked && ver != "" && m.latest[releaseOf[s.Service]] != "" {
 			if m.newerRelease(s) != "" {
 				ver = level(ver+"↑", lvWarn)
 			} else {
@@ -1081,8 +1083,8 @@ func (m *uiModel) helpLines() []string {
 		"  l  logs       full-screen log: l next service, w warnings only, esc back",
 		"  q  quit       the stack keeps running",
 		"",
-		"VERSION: the image's tag. With SBD_UI_CHECK_RELEASES=1 the stacks-core, signer and API",
-		"versions are green when current, yellow with ↑ when a newer release is out.",
+		"VERSION: the image's tag; yellow * when a newer image for that tag was pulled (r restarts it).",
+		"With SBD_UI_CHECK_RELEASES=1: green when current, yellow ↑ when a newer release is out.",
 		"HOST disk: how full the filesystem with the chainstate and the API database is",
 		"(chain and db when they're on different ones), and its free space; not their size.",
 		"HOST cpu and blocks: the last hour in bars of 2.5 min (stacks-core CPU averaged; new",

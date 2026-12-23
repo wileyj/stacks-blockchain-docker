@@ -40,8 +40,9 @@ func displayName(svc string) string {
 // running service.
 func (m *uiModel) restartOffers() []updateOffer {
 	var offers []updateOffer
-	if other, stale, settings, _ := m.driftState(); other == "" {
-		need := slices.Clone(stale)
+	if other, stale, pulled, settings, _ := m.driftState(); other == "" {
+		need := slices.Concat(stale, pulled)
+		slices.Sort(need)
 		if settings && !slices.Contains(need, "stacks-blockchain") {
 			need = append([]string{"stacks-blockchain"}, need...)
 		}

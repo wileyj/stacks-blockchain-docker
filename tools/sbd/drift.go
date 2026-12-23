@@ -86,12 +86,15 @@ func label(labels, key string) string {
 // driftState is what the drift check found: the checkout the stack was started from when it isn't this
 // one, the services up would recreate (stale), whether stacks-core's settings changed since it started,
 // and the pins set back below what runs (left out of stale: recreating them would downgrade).
-func (m *uiModel) driftState() (otherCheckout string, stale []string, settings bool, downs []pinDown) {
+//
+// pulled are the running services on an older image than their tag now names: compose would recreate them
+// too, but nothing in their configuration changed, so they're kept apart from stale.
+func (m *uiModel) driftState() (otherCheckout string, stale, pulled []string, settings bool, downs []pinDown) {
 	// Every container, not only the shown ones: the dashboard hides the one-shot jobs, config included
 	for _, s := range m.svcs {
 		if dir := label(s.Labels, "com.docker.compose.project.working_dir"); s.State == "running" && dir != "" && m.c.Dir != "" &&
 			filepath.Clean(dir) != filepath.Clean(m.c.Dir) {
-			return dir, nil, false, nil
+			return dir, nil, nil, false, nil
 		}
 		if s.Service == "config" {
 			if have := label(s.Labels, "com.docker.compose.config-hash"); have != "" && m.drift.configHash != "" && have != m.drift.configHash {
@@ -103,7 +106,7 @@ func (m *uiModel) driftState() (otherCheckout string, stale []string, settings b
 			continue
 		}
 		switch {
-		case slices.Contains(oneShot, s.Service), s.State != "running":
+		case slices.Contains(oneShot, s.Service), s.State != "running", s.ImagePulled:
 		default:
 			stale = append(stale, s.Service)
 		}
@@ -118,16 +121,22 @@ func (m *uiModel) driftState() (otherCheckout string, stale []string, settings b
 		stale = slices.DeleteFunc(stale, func(s string) bool { return s == updatables[d.name].service })
 	}
 	slices.Sort(stale)
+	for _, s := range m.svcs {
+		if s.ImagePulled && s.State == "running" && !slices.Contains(oneShot, s.Service) {
+			pulled = append(pulled, s.Service)
+		}
+	}
+	slices.Sort(pulled)
 	for _, s := range m.shownServices() {
 		if s.Service == "stacks-blockchain" && s.State == "running" && !s.Started.IsZero() && m.drift.settingsAt.After(s.Started) {
 			settings = true
 		}
 	}
-	return "", stale, settings, downs
+	return "", stale, pulled, settings, downs
 }
 
 func (m *uiModel) driftProblems(add func(lv int, format string, a ...any)) {
-	other, stale, settings, downs := m.driftState()
+	other, stale, pulled, settings, downs := m.driftState()
 	if other != "" {
 		add(lvWarn, "the stack was started from another checkout: %s", other)
 		return
@@ -142,6 +151,13 @@ func (m *uiModel) driftProblems(add func(lv int, format string, a ...any)) {
 			hint += "; stacks-core stops cleanly first, up to STACKS_SHUTDOWN_TIMEOUT"
 		}
 		add(lvWarn, "started from an older configuration: %s (%s)", strings.Join(stale, ", "), hint)
+	}
+	for _, s := range pulled {
+		img := s
+		if i := slices.IndexFunc(m.svcs, func(x uiService) bool { return x.Service == s }); i >= 0 {
+			img = m.svcs[i].Image
+		}
+		add(lvWarn, `%s runs an older %s image than the one pulled since: press "r" to restart it`, s, img)
 	}
 	if settings {
 		add(lvWarn, `stacks-core's settings changed since it started: press "r" to restart just stacks-core and load them`)

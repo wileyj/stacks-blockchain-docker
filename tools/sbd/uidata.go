@@ -61,6 +61,9 @@ type inspectRow struct {
 			IPAddress string `json:"IPAddress"`
 		} `json:"Networks"`
 	} `json:"NetworkSettings"`
+	Config struct {
+		Image string `json:"Image"` // what the container was created from, e.g. postgres:17-alpine
+	} `json:"Config"`
 }
 
 // uiService is one container of the project.
@@ -69,6 +72,8 @@ type uiService struct {
 	Started  time.Time
 	Restarts int
 	IP       string
+	// ImagePulled: a newer image for the container's tag was pulled since it was created
+	ImagePulled bool
 }
 
 // collectServices lists the project's containers (every profile, stopped ones too) with restart
@@ -104,6 +109,11 @@ func collectServices(d Docker) ([]uiService, error) {
 		s := uiService{psRow: r}
 		if i, ok := byName[r.Name]; ok {
 			s.Started, s.Restarts = i.State.StartedAt, i.RestartCount
+			// ps names the image by ID once its tag points at a newer one (a pull of the same tag, e.g. a
+			// postgres:17-alpine patch release): show the tag, and that the container runs the older image
+			if strings.HasPrefix(r.Image, "sha256:") && i.Config.Image != "" {
+				s.Image, s.ImagePulled = i.Config.Image, true
+			}
 			for _, n := range i.NetworkSettings.Networks {
 				if n.IPAddress != "" {
 					s.IP = n.IPAddress
