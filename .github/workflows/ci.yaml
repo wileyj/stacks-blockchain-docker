@@ -1,5 +1,7 @@
-## Checks on every push and PR: lint, the compose configurations, the Go tools and a boot test. The
-## release workflow runs it on a v* tag too (workflow_call) before it creates the Release.
+## Checks on every push and PR: lint, the compose configurations, the Go tools and a boot test. On a pull
+## request, each job runs only the steps its changes need (.github/ci/changes.sh: a docs edit skips the
+## boots, an image pin in sample.env runs everything); pushes run everything. The jobs always start, so
+## the required checks always report: a skipped matrix job would report under an unexpanded name.
 ## Every script under .github/ci/ also runs locally; none of them touch the repo's .env, conf/ or persistent-data/.
 name: CI
 
@@ -8,7 +10,6 @@ on:
   push:
     branches: [master, chore/refactor, refactor-main]
   workflow_dispatch:
-  workflow_call:
 
 permissions:
   contents: read
@@ -23,22 +24,39 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          fetch-depth: 0
+      ## What the change touches; outside a pull request, everything (.github/ci/changes.sh)
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: .github/ci/changes.sh "${BASE}"
       - name: no download-and-run (curl into a shell, in any tracked file)
         run: .github/ci/no-remote-exec.sh
       ## Error level only for now; the existing warnings are cleaned up in phase 1
       - name: shellcheck
+        if: steps.changes.outputs.stack == 'true'
         run: shellcheck -x -S error scripts/*.sh tools/*.sh .github/ci/*.sh
       - name: docker compose config (every network x profile x flag)
+        if: steps.changes.outputs.stack == 'true'
         run: .github/ci/compose-config.sh
       - name: compose rules (ports, image versions, privileges, settings documented)
+        if: steps.changes.outputs.stack == 'true' || steps.changes.outputs.docs == 'true'
         run: .github/ci/compose-rules.sh
       - name: lint (dclint, yamllint, hadolint)
+        if: steps.changes.outputs.stack == 'true'
         run: .github/ci/lint.sh
       - name: build the seed job image (runs its unit tests)
+        if: steps.changes.outputs.seed == 'true'
         run: docker build -q -f tools/seed/Dockerfile -t seed-ci .
       - name: sbd CLI (gofmt, vet, unit tests incl. plans documented in docs/usage.md)
+        if: steps.changes.outputs.sbd == 'true' || steps.changes.outputs.docs == 'true'
         run: docker run --rm -v "$PWD":/r -w /r/tools/sbd golang:1.27 sh -c 'test -z "$(gofmt -l .)" && go vet ./... && go test ./...'
+      - name: links between the Markdown files
+        if: steps.changes.outputs.docs == 'true'
+        run: .github/ci/links.sh
       - name: monitoring rules (promtool check + unit tests) and dashboards (valid JSON)
+        if: steps.changes.outputs.stack == 'true'
         run: |
           docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.15.0 check rules conf/monitoring/rules/stacks.yml
           docker run --rm -v "$PWD:/w" -w /w --entrypoint promtool prom/prometheus:v3.15.0 test rules tools/monitoring/stacks.test.yml
@@ -49,7 +67,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          fetch-depth: 0
+      ## What the change touches; outside a pull request, everything (.github/ci/changes.sh)
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: .github/ci/changes.sh "${BASE}"
       - name: render with the config job, validate with the pinned images
+        if: steps.changes.outputs.stack == 'true'
         run: .github/ci/check-config.sh mainnet testnet
 
   ## Plain `docker compose` from the repo root, no CLI. Also builds the
@@ -68,5 +94,13 @@ jobs:
           - {network: mainnet, profiles: "node,api,signer,proxy,monitoring"}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          fetch-depth: 0
+      ## What the change touches; outside a pull request, everything (.github/ci/changes.sh)
+      - id: changes
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: .github/ci/changes.sh "${BASE}"
       - name: docker compose up -d, hold 180s, docker compose --profile '*' down
+        if: steps.changes.outputs.stack == 'true'
         run: .github/ci/compose-boot.sh ${{ matrix.network }} ${{ matrix.profiles }} 180

@@ -14,8 +14,10 @@ import (
 // updateOffer is one choice: the sbd update arguments, a short label, and what the y/N prompt says.
 type updateOffer struct {
 	label  string
-	args   []string
+	args   []string // after the sbd command
 	prompt string
+	cmd    string // the sbd command: update (the default) or restart
+	key    string // the menu key, when it isn't a number
 }
 
 // upgrade is one service's way up: from the running version to the target, and where the target is from.
@@ -142,6 +144,18 @@ func hasAll(offers []updateOffer) bool {
 
 // menuKey is the key that picks offer i.
 func menuKey(offers []updateOffer, i int) string {
+	if offers[i].key != "" {
+		return offers[i].key
+	}
+	n := 0 // offers with their own key come first, and don't take a number
+	for _, o := range offers[:i] {
+		if o.key != "" {
+			n++
+		}
+	}
+	if n > 0 {
+		return fmt.Sprint(i - n + 1)
+	}
 	switch {
 	case !hasAll(offers):
 		return fmt.Sprint(i + 1)
@@ -151,13 +165,18 @@ func menuKey(offers []updateOffer, i int) string {
 	return fmt.Sprint(i)
 }
 
-// chooserLine is the u menu.
-func chooserLine(offers []updateOffer) string {
-	parts := []string{"Update which?"}
-	for i, o := range offers {
-		parts = append(parts, menuKey(offers, i)+") "+o.label)
+// chooserLines is the u or r menu, one option a line with its key highlighted (owner, 2026-12-23: the
+// options on one line were hard to tell apart).
+func chooserLines(title string, offers []updateOffer) []string {
+	width := len("esc")
+	for i := range offers {
+		width = max(width, len(menuKey(offers, i)))
 	}
-	return strings.Join(append(parts, "esc) cancel"), "   ")
+	out := []string{stHead.Render(title)}
+	for i, o := range offers {
+		out = append(out, fmt.Sprintf("  %s  %s", stWarn.Bold(true).Render(fmt.Sprintf("%-*s", width, menuKey(offers, i))), o.label))
+	}
+	return append(out, stDim.Render(fmt.Sprintf("  %-*s  cancel", width, "esc")))
 }
 
 // pickOffer maps a key in the u menu to an offer.

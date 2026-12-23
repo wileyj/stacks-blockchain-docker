@@ -366,6 +366,10 @@ func TestKeys(t *testing.T) {
 		t.Fatal("n didn't cancel")
 	}
 	press("r")
+	press("a")
+	if m.confirm != "u" || !slices.Equal(m.pending.command(), []string{"restart"}) {
+		t.Fatalf("r, a: %q %v", m.confirm, m.pending.command())
+	}
 	if cmd := press("y"); cmd == nil {
 		t.Fatal("y didn't run restart")
 	}
@@ -762,12 +766,12 @@ func TestDrift(t *testing.T) {
 	}
 	// compose would recreate the API: its configuration changed since it started
 	m.drift.recreate = []string{m.svcs[api].Name}
-	if got := problems(); !strings.Contains(got, "started from an older configuration: stacks-blockchain-api (sbd start recreates just these)") {
+	if got := problems(); !strings.Contains(got, "started from an older configuration: stacks-blockchain-api (press \"r\" to restart just these)") {
 		t.Errorf("a changed config: %s", got)
 	}
 	// stacks-core among them: the hint says it stops cleanly first
 	m.drift.recreate = []string{m.svcs[api].Name, m.svcs[node].Name}
-	if got := problems(); !strings.Contains(got, "stacks-blockchain, stacks-blockchain-api (sbd start recreates just these; stacks-core stops cleanly first") {
+	if got := problems(); !strings.Contains(got, "stacks-blockchain, stacks-blockchain-api (press \"r\" to restart just these; stacks-core stops cleanly first") {
 		t.Errorf("stacks-core changed: %s", got)
 	}
 	// The dry run always says it would recreate the (built) config job: not a change by itself
@@ -779,7 +783,7 @@ func TestDrift(t *testing.T) {
 	}
 	// Its hash changed: .env values it renders from changed
 	m.drift.configHash = "bbb"
-	if got := problems(); !strings.Contains(got, "stacks-core's settings changed since it started: sbd restart node restarts just stacks-core") || strings.Contains(got, "older configuration") {
+	if got := problems(); !strings.Contains(got, "stacks-core's settings changed since it started: press \"r\" to restart just stacks-core") || strings.Contains(got, "older configuration") {
 		t.Errorf("config job: %s", got)
 	}
 	m.drift.recreate = nil

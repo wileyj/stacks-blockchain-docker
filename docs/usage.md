@@ -96,9 +96,9 @@ commit the checkout is at; PROBLEMS says when `sbd` was built from another one a
   behind, no peers, a Bitcoin height that has stopped moving, or (with the release check) a newer
   release.
 
-Keys: `l` opens a service's log (`w` shows only warnings and errors), `s`/`x`/`r`/`p` start, stop,
-restart and pull, `u` updates (when a newer version is out), `e` saves the logs, and `q` quits and leaves
-the stack running.
+Keys: `l` opens a service's log (`w` shows only warnings and errors), `s`/`x`/`p` start, stop and pull,
+`r` restarts (what needs it, the whole stack, or one service), `u` updates (when a newer version is out),
+`e` saves the logs, and `q` quits and leaves the stack running.
 
 "Synced" means the latest block is under 5 minutes old. To compare with a public node instead, set
 `SBD_UI_REFERENCE_API=https://api.hiro.so`. Without it, the dashboard makes no outside calls.
