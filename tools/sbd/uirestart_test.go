@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
 	"testing"
@@ -38,8 +39,10 @@ func TestRestartOffers(t *testing.T) {
 	}
 	// The keys: r, d, y runs sbd restart stacks-blockchain
 	m.key("r")
-	if m.menuTitle != "Restart which?" || !strings.HasPrefix(chooserLine(m.menuTitle, m.choosing), "Restart which?   d) what needs it: stacks-core   a) the whole stack   1) ") {
-		t.Fatalf("menu: %s", chooserLine(m.menuTitle, m.choosing))
+	menu := ansi.Strip(strings.Join(chooserLines(m.menuTitle, m.choosing), "\n"))
+	if m.menuTitle != "Restart which?" || !strings.HasPrefix(menu, "Restart which?\n  d    what needs it: stacks-core\n  a    the whole stack\n  1    ") ||
+		!strings.HasSuffix(menu, "\n  esc  cancel") {
+		t.Fatalf("menu:\n%s", menu)
 	}
 	m.key("d")
 	if m.confirm != "u" || !slices.Equal(m.pending.command(), []string{"restart", "stacks-blockchain"}) {

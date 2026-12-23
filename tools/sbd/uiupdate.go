@@ -165,13 +165,18 @@ func menuKey(offers []updateOffer, i int) string {
 	return fmt.Sprint(i)
 }
 
-// chooserLine is the u or r menu.
-func chooserLine(title string, offers []updateOffer) string {
-	parts := []string{title}
-	for i, o := range offers {
-		parts = append(parts, menuKey(offers, i)+") "+o.label)
+// chooserLines is the u or r menu, one option a line with its key highlighted (owner, 2026-12-23: the
+// options on one line were hard to tell apart).
+func chooserLines(title string, offers []updateOffer) []string {
+	width := len("esc")
+	for i := range offers {
+		width = max(width, len(menuKey(offers, i)))
 	}
-	return strings.Join(append(parts, "esc) cancel"), "   ")
+	out := []string{stHead.Render(title)}
+	for i, o := range offers {
+		out = append(out, fmt.Sprintf("  %s  %s", stWarn.Bold(true).Render(fmt.Sprintf("%-*s", width, menuKey(offers, i))), o.label))
+	}
+	return append(out, stDim.Render(fmt.Sprintf("  %-*s  cancel", width, "esc")))
 }
 
 // pickOffer maps a key in the u menu to an offer.

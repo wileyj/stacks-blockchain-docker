@@ -753,9 +753,7 @@ func (m *uiModel) bottom(keys string, w int) []string {
 	var b []string
 	switch {
 	case len(m.choosing) > 0:
-		for _, l := range wrapText(chooserLine(m.menuTitle, m.choosing), w) {
-			b = append(b, stWarn.Render(l))
-		}
+		b = append(b, chooserLines(m.menuTitle, m.choosing)...)
 	case m.confirm != "":
 		for _, l := range wrapText(m.confirmPrompt(m.confirm), w) {
 			b = append(b, stWarn.Render(l))
