@@ -1,11 +1,13 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"github.com/charmbracelet/x/ansi"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // r offers what needs it (from the drift check) first, then the whole stack, then each running service
@@ -103,5 +105,33 @@ func TestActionRedrifts(t *testing.T) {
 	}
 	if _, ok := cmd().(driftMsg); !ok {
 		t.Error("the command doesn't measure the drift again")
+	}
+}
+
+// A confirmation leaves the footer after statusTTL; an error stays until the next key (owner, 2026-12-23)
+func TestStatusClears(t *testing.T) {
+	m := uiFixture(t)
+	start := m.now
+	m.Update(actionMsg{name: "restart postgres"})
+	if m.status != "sbd restart postgres: done" {
+		t.Fatalf("status %q", m.status)
+	}
+	m.Update(clockMsg(start.Add(statusTTL - time.Second)))
+	if m.status == "" {
+		t.Error("cleared too soon")
+	}
+	m.Update(clockMsg(start.Add(statusTTL)))
+	if m.status != "" {
+		t.Errorf("still there after %s: %q", statusTTL, m.status)
+	}
+	m.now = start
+	m.Update(actionMsg{name: "restart postgres", err: errors.New("exit status 1")})
+	m.Update(clockMsg(start.Add(time.Hour)))
+	if m.status != "sbd restart postgres: exit status 1" {
+		t.Errorf("an error left on its own: %q", m.status)
+	}
+	m.key("w")
+	if m.status != "" {
+		t.Errorf("an error stays after a key: %q", m.status)
 	}
 }

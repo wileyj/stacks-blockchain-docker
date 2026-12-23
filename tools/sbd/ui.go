@@ -360,9 +360,11 @@ type uiModel struct {
 	menuTitle               string        // its question
 	pending                 updateOffer   // the update or restart awaiting y/N (confirm "u")
 	help                    bool
-	status                  string   // result of the last action
-	repo, build             string   // the checkout's and sbd's commits (commit.go)
-	drift                   driftMsg // the checkout's config hashes and settings' age (drift.go)
+	status                  string    // result of the last action
+	statusAt                time.Time // when it was set: a confirmation clears after statusTTL
+	statusErr               bool      // an error stays until the next key
+	repo, build             string    // the checkout's and sbd's commits (commit.go)
+	drift                   driftMsg  // the checkout's config hashes and settings' age (drift.go)
 }
 
 func newUIModel(c *Ctx, self string) *uiModel {
@@ -474,6 +476,9 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 	case clockMsg:
 		m.now = time.Time(msg)
+		if m.status != "" && !m.statusErr && m.now.Sub(m.statusAt) >= statusTTL {
+			m.status = ""
+		}
 		return m, tick()
 	case svcMsg:
 		m.svcs, m.svcErr = msg.svcs, ""
@@ -532,9 +537,9 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.lines, m.warns = keepLast(m.lines, logKeep), keepLast(m.warns, logKeep)
 	case actionMsg:
-		m.status = "sbd " + msg.name + ": done"
+		m.setStatus("sbd "+msg.name+": done", false)
 		if msg.err != nil {
-			m.status = "sbd " + msg.name + ": " + msg.err.Error()
+			m.setStatus("sbd "+msg.name+": "+msg.err.Error(), true)
 		}
 		// What compose would recreate was measured before the action (every 5 minutes): drop it, and
 		// measure again now, or a service just restarted still shows as needing it (owner, 2026-12-23)
@@ -551,14 +556,25 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// statusTTL is how long a confirmation ("sbd restart postgres: done", "cancelled") stays in the footer
+// (owner, 2026-12-23: it stayed until the next action).
+const statusTTL = 30 * time.Second
+
+func (m *uiModel) setStatus(s string, isErr bool) {
+	m.status, m.statusAt, m.statusErr = s, m.now, isErr
+}
+
 func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
+	if m.statusErr {
+		m.status, m.statusErr = "", false
+	}
 	if offers := m.choosing; len(offers) > 0 {
 		m.choosing = nil
 		if o, ok := pickOffer(offers, k); ok {
 			m.pending, m.confirm = o, "u"
 			return m, nil
 		}
-		m.status = "cancelled"
+		m.setStatus("cancelled", false)
 		return m, nil
 	}
 	if m.confirm != "" {
@@ -567,7 +583,7 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 		if k == "y" || k == "Y" {
 			return m, m.run(a)
 		}
-		m.status = "cancelled"
+		m.setStatus("cancelled", false)
 		return m, nil
 	}
 	if m.help {
@@ -588,10 +604,11 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 	case "u":
 		switch offers := m.updateOffers(); len(offers) {
 		case 0:
-			m.status = "nothing to update"
+			msg := "nothing to update"
 			if m.c.Value(releasesKey) != "1" {
-				m.status += " (SBD_UI_CHECK_RELEASES=1 also looks for new releases)"
+				msg += " (SBD_UI_CHECK_RELEASES=1 also looks for new releases)"
 			}
+			m.setStatus(msg, false)
 		case 1:
 			m.pending, m.confirm = offers[0], "u"
 		default:
