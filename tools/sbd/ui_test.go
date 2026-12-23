@@ -636,25 +636,39 @@ func TestBlockBuckets(t *testing.T) {
 		}
 		tips = append(tips, h)
 	}
-	// Counted back from the newest sample: the last two bars are the stall
-	b := blockBuckets(tips, 30)
-	if fmt.Sprint(b) != "[5 0 0]" {
+	// On fixed boundaries from the first sample: 0-30, 30-60, 60-90 (90-119 isn't complete yet)
+	b := blockBuckets(tips, 0, 30)
+	if fmt.Sprint(b) != "[5 4 0]" {
 		t.Errorf("buckets %v", b)
 	}
-	if got := sparkline0(b, 24); got != "█▁▁" {
+	if got := sparkline0(b, 24); got != "█▆▁" {
 		t.Errorf("sparkline0 %q", got)
 	}
-	// A full hour: 24 bars, and a block in the newest sample shows in the last bar (found by review,
-	// 2026-12-08: counted from the oldest, 23 bars and never the newest 2.5 minutes)
-	hour := make([]float64, histLen)
-	hour[histLen-1] = 1
-	if b := blockBuckets(hour, 30); len(b) != 24 || b[23] != 1 {
-		t.Errorf("a full hour: %d bars, last %v", len(b), b[len(b)-1])
+	// A finished bar doesn't change as samples arrive (owner, 2026-12-23: peaks wandered between bars)
+	r := newRing(histLen)
+	var before []float64
+	for i := range 2000 {
+		r.add(float64(i % 7 * 10))
+		got := lastN(meanBuckets(r.values(), r.start(), 30), 24)
+		if len(before) > 0 && len(got) == len(before) && fmt.Sprint(got) != fmt.Sprint(before) && r.total%30 != 1 {
+			t.Fatalf("sample %d moved the bars:\n%v\n%v", i, before, got)
+		}
+		before = got
 	}
-	if b := meanBuckets(hour, 30); len(b) != 24 || b[23] != 1.0/30 {
-		t.Errorf("a full hour of means: %d bars, last %v", len(b), b[len(b)-1])
+	// A full buffer always holds 24 complete bars, whatever the phase
+	for extra := range 30 {
+		r := newRing(histLen)
+		for i := range histLen + extra {
+			r.add(float64(i))
+		}
+		if n := len(meanBuckets(r.values(), r.start(), 30)); n < 24 {
+			t.Errorf("phase %d: %d mean bars", extra, n)
+		}
+		if n := len(blockBuckets(r.values(), r.start(), 30)); n < 24 {
+			t.Errorf("phase %d: %d block bars", extra, n)
+		}
 	}
-	if blockBuckets(tips[:30], 30) != nil {
+	if blockBuckets(tips[:30], 0, 30) != nil {
 		t.Error("an incomplete bucket is drawn")
 	}
 }
@@ -667,7 +681,7 @@ func TestHostGraphsAlign(t *testing.T) {
 		m.cpuHist.add(float64(40 + i%20))
 		m.tipHist.add(float64(1000 + i/2))
 	}
-	if got := len(meanBuckets(m.cpuHist.values(), blockBucket)); got != 3 {
+	if got := len(meanBuckets(m.cpuHist.values(), m.cpuHist.start(), blockBucket)); got != 3 {
 		t.Errorf("cpu bars %d", got)
 	}
 	var widths []int

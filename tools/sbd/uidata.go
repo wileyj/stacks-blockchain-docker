@@ -61,6 +61,9 @@ type inspectRow struct {
 			IPAddress string `json:"IPAddress"`
 		} `json:"Networks"`
 	} `json:"NetworkSettings"`
+	Config struct {
+		Image string `json:"Image"` // what the container was created from, e.g. postgres:17-alpine
+	} `json:"Config"`
 }
 
 // uiService is one container of the project.
@@ -69,6 +72,8 @@ type uiService struct {
 	Started  time.Time
 	Restarts int
 	IP       string
+	// ImagePulled: a newer image for the container's tag was pulled since it was created
+	ImagePulled bool
 }
 
 // collectServices lists the project's containers (every profile, stopped ones too) with restart
@@ -104,6 +109,11 @@ func collectServices(d Docker) ([]uiService, error) {
 		s := uiService{psRow: r}
 		if i, ok := byName[r.Name]; ok {
 			s.Started, s.Restarts = i.State.StartedAt, i.RestartCount
+			// ps names the image by ID once its tag points at a newer one (a pull of the same tag, e.g. a
+			// postgres:17-alpine patch release): show the tag, and that the container runs the older image
+			if strings.HasPrefix(r.Image, "sha256:") && i.Config.Image != "" {
+				s.Image, s.ImagePulled = i.Config.Image, true
+			}
 			for _, n := range i.NetworkSettings.Networks {
 				if n.IPAddress != "" {
 					s.IP = n.IPAddress
@@ -543,17 +553,27 @@ var warnRe = regexp.MustCompile(`(?i)\b(WARN|WARNING|ERRO|ERROR|FATAL|CRIT|PANIC
 
 // ring keeps the last len(v) samples.
 type ring struct {
-	v    []float64
-	next int
-	full bool
+	v     []float64
+	next  int
+	full  bool
+	total int // samples ever added: values()[0] is sample total-len(values())
 }
 
 func newRing(n int) *ring { return &ring{v: make([]float64, n)} }
 
 func (r *ring) add(x float64) {
 	r.v[r.next] = x
+	r.total++
 	r.next = (r.next + 1) % len(r.v)
 	r.full = r.full || r.next == 0
+}
+
+// start is the absolute index (counted from the first sample) of the oldest value.
+func (r *ring) start() int {
+	if r.full {
+		return r.total - len(r.v)
+	}
+	return r.total - r.next
 }
 
 // values returns the samples, oldest first.
@@ -586,35 +606,46 @@ func sparkline(vals []float64, width int) string {
 	return b.String()
 }
 
-// blockBuckets turns tip-height samples into blocks per bucket of `per` samples, complete buckets only
-// (a partial one would read as a slowdown). Blocks arrive every ~10 s (measured: median 9.7 s), so
-// buckets of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties at least one.
-//
-// Buckets are counted back from the newest sample (found by review, 2026-12-08): counted from the
-// oldest, a full hour gave 23 bars, never drew the newest 2.5 minutes, and left the first bar's dot
-// that the help calls "not seen yet" showing for good.
-func blockBuckets(tips []float64, per int) []float64 {
+// The HOST graphs' bars sit on fixed boundaries, every `per` samples counted from the dashboard's first
+// sample (start is the absolute index of vals[0]), so a finished bar never changes and the line moves
+// one bar left as each completes (owner, 2026-12-23). Counted back from the newest sample instead, every
+// bar's window slid at each poll and a peak wandered between bars. Only complete bars are drawn: a
+// partial one would read as a slowdown.
+
+// blockBuckets turns tip-height samples into blocks per bar. Blocks arrive every ~10 s (measured: median
+// 9.7 s), so bars of 2.5 min hold 10-15 of them, and a stall (4 min or more on the soak) empties one.
+func blockBuckets(tips []float64, start, per int) []float64 {
 	var b []float64
-	for end := len(tips) - 1; end-per >= 0; end -= per {
-		b = append(b, max(tips[end]-tips[end-per], 0))
+	for i := range tips {
+		if (start+i)%per == 0 && i+per < len(tips) {
+			b = append(b, max(tips[i+per]-tips[i], 0))
+		}
 	}
-	slices.Reverse(b)
 	return b
 }
 
-// meanBuckets averages samples per bucket of `per`, oldest first, complete buckets only (as blockBuckets,
-// so the two graphs' bars cover the same minutes).
-func meanBuckets(vals []float64, per int) []float64 {
+// meanBuckets averages the samples of each bar, on the same boundaries as blockBuckets, so the two
+// graphs' bars cover the same minutes.
+func meanBuckets(vals []float64, start, per int) []float64 {
 	var b []float64
-	for end := len(vals) - 1; end-per >= 0; end -= per {
-		sum := 0.0
-		for _, v := range vals[end-per+1 : end+1] {
-			sum += v
+	for i := range vals {
+		if (start+i)%per == 0 && i+per < len(vals) {
+			sum := 0.0
+			for _, v := range vals[i+1 : i+per+1] {
+				sum += v
+			}
+			b = append(b, sum/float64(per))
 		}
-		b = append(b, sum/float64(per))
 	}
-	slices.Reverse(b)
 	return b
+}
+
+// lastN is the newest n of vals.
+func lastN(vals []float64, n int) []float64 {
+	if len(vals) > n {
+		return vals[len(vals)-n:]
+	}
+	return vals
 }
 
 // padLeft fills a graph narrower than width with dim dots on the left, so graphs of the same width
@@ -624,6 +655,33 @@ func padLeft(graph string, width int) string {
 		return stDim.Render(strings.Repeat("·", n)) + graph
 	}
 	return graph
+}
+
+// typicalHigh is the 90th percentile of vals: a graph scaled to it isn't flattened by one outlier
+// (owner, 2026-12-23: one busy 2.5 minutes at 125% CPU pressed the other bars into the bottom steps).
+func typicalHigh(vals []float64) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	s := slices.Clone(vals)
+	slices.Sort(s)
+	return s[int(math.Ceil(0.9*float64(len(s))))-1]
+}
+
+// sparklineTo draws the last width values scaled from 0 to top; a value above top is a full bar.
+func sparklineTo(vals []float64, width int, top float64) string {
+	if len(vals) > width {
+		vals = vals[len(vals)-width:]
+	}
+	var b strings.Builder
+	for _, v := range vals {
+		i := 0
+		if top > 0 {
+			i = min(int(v/top*float64(len(bars)-1)), len(bars)-1)
+		}
+		b.WriteRune(bars[max(i, 0)])
+	}
+	return b.String()
 }
 
 // sparkline0 is sparkline scaled from 0, so an empty bar always means none.

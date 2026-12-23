@@ -34,7 +34,7 @@ const (
 	graphWidth   = 24  // bars: the last hour ((histLen-1) / blockBucket)
 	signerWindow = 120 // 10 min at the 5 s poll
 	logKeep      = 500
-	histLen      = 721 // 1 h at the 5 s chain poll, plus one: 24 bars of block counts need 720 intervals
+	histLen      = 750 // 1 h at the 5 s chain poll and one bar more: 24 bars on fixed boundaries always fit
 	pollTime     = 5 * time.Second
 	peersPoll    = 30 * time.Second // /v2/neighbors: peer counts change slowly
 )
@@ -360,9 +360,11 @@ type uiModel struct {
 	menuTitle               string        // its question
 	pending                 updateOffer   // the update or restart awaiting y/N (confirm "u")
 	help                    bool
-	status                  string   // result of the last action
-	repo, build             string   // the checkout's and sbd's commits (commit.go)
-	drift                   driftMsg // the checkout's config hashes and settings' age (drift.go)
+	status                  string    // result of the last action
+	statusAt                time.Time // when it was set: a confirmation clears after statusTTL
+	statusErr               bool      // an error stays until the next key
+	repo, build             string    // the checkout's and sbd's commits (commit.go)
+	drift                   driftMsg  // the checkout's config hashes and settings' age (drift.go)
 }
 
 func newUIModel(c *Ctx, self string) *uiModel {
@@ -474,6 +476,9 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.w, m.h = msg.Width, msg.Height
 	case clockMsg:
 		m.now = time.Time(msg)
+		if m.status != "" && !m.statusErr && m.now.Sub(m.statusAt) >= statusTTL {
+			m.status = ""
+		}
 		return m, tick()
 	case svcMsg:
 		m.svcs, m.svcErr = msg.svcs, ""
@@ -532,27 +537,44 @@ func (m *uiModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.lines, m.warns = keepLast(m.lines, logKeep), keepLast(m.warns, logKeep)
 	case actionMsg:
-		m.status = "sbd " + msg.name + ": done"
+		m.setStatus("sbd "+msg.name+": done", false)
 		if msg.err != nil {
-			m.status = "sbd " + msg.name + ": " + msg.err.Error()
+			m.setStatus("sbd "+msg.name+": "+msg.err.Error(), true)
 		}
+		// What compose would recreate was measured before the action (every 5 minutes): drop it, and
+		// measure again now, or a service just restarted still shows as needing it (owner, 2026-12-23)
+		m.drift.recreate = nil
+		c := m.c
+		redrift := func() tea.Msg { return collectDrift(c) }
 		if m.logView {
-			return m, m.followLogs()
+			return m, tea.Batch(m.followLogs(), redrift)
 		}
+		return m, redrift
 	case tea.KeyPressMsg:
 		return m.key(msg.String())
 	}
 	return m, nil
 }
 
+// statusTTL is how long a confirmation ("sbd restart postgres: done", "cancelled") stays in the footer
+// (owner, 2026-12-23: it stayed until the next action).
+const statusTTL = 30 * time.Second
+
+func (m *uiModel) setStatus(s string, isErr bool) {
+	m.status, m.statusAt, m.statusErr = s, m.now, isErr
+}
+
 func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
+	if m.statusErr {
+		m.status, m.statusErr = "", false
+	}
 	if offers := m.choosing; len(offers) > 0 {
 		m.choosing = nil
 		if o, ok := pickOffer(offers, k); ok {
 			m.pending, m.confirm = o, "u"
 			return m, nil
 		}
-		m.status = "cancelled"
+		m.setStatus("cancelled", false)
 		return m, nil
 	}
 	if m.confirm != "" {
@@ -561,7 +583,7 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 		if k == "y" || k == "Y" {
 			return m, m.run(a)
 		}
-		m.status = "cancelled"
+		m.setStatus("cancelled", false)
 		return m, nil
 	}
 	if m.help {
@@ -582,10 +604,11 @@ func (m *uiModel) key(k string) (tea.Model, tea.Cmd) {
 	case "u":
 		switch offers := m.updateOffers(); len(offers) {
 		case 0:
-			m.status = "nothing to update"
+			msg := "nothing to update"
 			if m.c.Value(releasesKey) != "1" {
-				m.status += " (SBD_UI_CHECK_RELEASES=1 also looks for new releases)"
+				msg += " (SBD_UI_CHECK_RELEASES=1 also looks for new releases)"
 			}
+			m.setStatus(msg, false)
 		case 1:
 			m.pending, m.confirm = offers[0], "u"
 		default:
@@ -860,7 +883,9 @@ func (m *uiModel) serviceLines(w int) []string {
 			rl = lvWarn
 		}
 		ver := imageVersion(s.Image)
-		if _, tracked := releaseOf[s.Service]; tracked && ver != "" && m.latest[releaseOf[s.Service]] != "" {
+		if s.ImagePulled && ver != "" {
+			ver = level(ver+"*", lvWarn)
+		} else if _, tracked := releaseOf[s.Service]; tracked && ver != "" && m.latest[releaseOf[s.Service]] != "" {
 			if m.newerRelease(s) != "" {
 				ver = level(ver+"↑", lvWarn)
 			} else {
@@ -945,12 +970,18 @@ func (m *uiModel) hostLines() []string {
 	}
 	cpu := m.cpuHist.values()
 	if len(cpu) > 0 {
-		// The last hour in 24 bars of 2.5 min (the average of each), like the blocks graph below
-		l = append(l, fmt.Sprintf("cpu     %s %.0f%%", padLeft(sparkline0(meanBuckets(cpu, blockBucket), graphWidth), graphWidth), cpu[len(cpu)-1]))
+		// The last hour in 24 bars of 2.5 min (the average of each), like the blocks graph below, scaled
+		// to the typical high: a busier bar than that is full, and the hour's peak is named
+		buckets := lastN(meanBuckets(cpu, m.cpuHist.start(), blockBucket), graphWidth)
+		top, line := typicalHigh(buckets), fmt.Sprintf("%.0f%%", cpu[len(cpu)-1])
+		if len(buckets) > 0 && slices.Max(buckets) > top {
+			line += fmt.Sprintf(" (peak %.0f%%)", slices.Max(buckets))
+		}
+		l = append(l, fmt.Sprintf("cpu     %s %s", padLeft(sparklineTo(buckets, graphWidth, top), graphWidth), line))
 	}
 	// Blocks per 2.5 min over the last hour (24 bars), and the last minute's rate
 	if tips := m.tipHist.values(); len(tips) > 12 {
-		bars := padLeft(sparkline0(blockBuckets(tips, blockBucket), graphWidth), graphWidth)
+		bars := padLeft(sparkline0(lastN(blockBuckets(tips, m.tipHist.start(), blockBucket), graphWidth), graphWidth), graphWidth)
 		l = append(l, fmt.Sprintf("blocks  %s %.0f/min", bars, tips[len(tips)-1]-tips[len(tips)-13]))
 	}
 	return l
@@ -1081,8 +1112,8 @@ func (m *uiModel) helpLines() []string {
 		"  l  logs       full-screen log: l next service, w warnings only, esc back",
 		"  q  quit       the stack keeps running",
 		"",
-		"VERSION: the image's tag. With SBD_UI_CHECK_RELEASES=1 the stacks-core, signer and API",
-		"versions are green when current, yellow with ↑ when a newer release is out.",
+		"VERSION: the image's tag; yellow * when a newer image for that tag was pulled (r restarts it).",
+		"With SBD_UI_CHECK_RELEASES=1: green when current, yellow ↑ when a newer release is out.",
 		"HOST disk: how full the filesystem with the chainstate and the API database is",
 		"(chain and db when they're on different ones), and its free space; not their size.",
 		"HOST cpu and blocks: the last hour in bars of 2.5 min (stacks-core CPU averaged; new",

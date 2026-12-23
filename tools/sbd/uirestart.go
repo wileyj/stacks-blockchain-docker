@@ -24,6 +24,8 @@ func restartPrompt(svcs []string) string {
 		p += "\nstacks-core stops cleanly (up to STACKS_SHUTDOWN_TIMEOUT) and restarts; the API and signer wait for it."
 	case slices.Contains(svcs, "stacks-blockchain-api"):
 		p += "\nstacks-core holds its tip while the API restarts, then catches up."
+	case slices.Contains(svcs, "postgres"):
+		p += "\nThe API stops first and starts again once postgres is healthy; stacks-core waits for it."
 	}
 	return p + "\ny/N"
 }
@@ -40,8 +42,9 @@ func displayName(svc string) string {
 // running service.
 func (m *uiModel) restartOffers() []updateOffer {
 	var offers []updateOffer
-	if other, stale, settings, _ := m.driftState(); other == "" {
-		need := slices.Clone(stale)
+	if other, stale, pulled, settings, _ := m.driftState(); other == "" {
+		need := slices.Concat(stale, pulled)
+		slices.Sort(need)
 		if settings && !slices.Contains(need, "stacks-blockchain") {
 			need = append([]string{"stacks-blockchain"}, need...)
 		}

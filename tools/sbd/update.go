@@ -400,5 +400,14 @@ func restartServicesPlan(c *Ctx, args []string) (Plan, error) {
 			p = append(p, compose("run", "--rm", "--no-deps", ch))
 		}
 	}
+	// The API exits when postgres goes away under a running query, and Docker restarts it: stop it first
+	// and start it once postgres is healthy (owner, 2026-12-23: the dashboard then warned of a restart)
+	apiUp := slices.ContainsFunc(up, func(ct Container) bool { return ct.Service == "stacks-blockchain-api" && ct.State == "running" })
+	if slices.Contains(svcs, "postgres") && !slices.Contains(svcs, "stacks-blockchain-api") && apiUp {
+		return append(p, Step{Note: "the API stops first and starts again once postgres is healthy; stacks-core waits for it"},
+			compose("stop", "stacks-blockchain-api"),
+			compose(append([]string{"up", "-d", "--no-deps", "--force-recreate", "--wait"}, svcs...)...),
+			compose("start", "stacks-blockchain-api")), nil
+	}
 	return append(p, compose(append([]string{"up", "-d", "--no-deps", "--force-recreate"}, svcs...)...)), nil
 }
