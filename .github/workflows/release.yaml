@@ -1,0 +1,62 @@
+## Release: on a pushed v* tag only. Checks the tag's signature, runs the full CI on the tagged commit,
+## then creates a GitHub Release with notes and nothing attached but GitHub's own source archives: no
+## binaries or images are published (owner, 2026-12-17). The Release is what people can watch for new
+## versions. A tag with a suffix (v1.2.3-rc.1) makes a prerelease.
+## Protection (owner, 2026-11-05): a tag ruleset lets only the repo admin create, move or delete v* tags;
+## the tag must carry a signature GitHub verifies (a GPG or SSH key on the tagger's GitHub account, so no
+## keys live in the repo and any maintainer can release); releases are immutable once published.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify-tag:
+    name: verify the tag's signature
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+      ## checkout leaves the tag as a plain ref: fetch the tag object, then ask GitHub whether its
+      ## signature verifies against a key registered on the tagger's GitHub account
+      - name: verify the tag is signed (GitHub-verified signature)
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --force --no-tags origin "refs/tags/${TAG}:refs/tags/${TAG}"
+          obj=$(git rev-parse "refs/tags/${TAG}")
+          [ "$(git cat-file -t "${obj}")" = tag ] || { echo "::error::${TAG} is a lightweight tag: create release tags with git tag -s"; exit 1; }
+          read -r verified reason < <(gh api "repos/${GITHUB_REPOSITORY}/git/tags/${obj}" --jq '"\(.verification.verified) \(.verification.reason)"')
+          [ "${verified}" = true ] || { echo "::error::${TAG} has no GitHub-verified signature (${reason}): sign it with a key added to your GitHub account"; exit 1; }
+          echo "${TAG}: signature verified by GitHub"
+
+  ci:
+    name: CI
+    needs: [verify-tag]
+    uses: ./.github/workflows/ci.yaml
+    permissions:
+      contents: read
+
+  github-release:
+    name: create the GitHub Release (notes only)
+    needs: [verify-tag, ci]
+    runs-on: ubuntu-24.04
+    ## The only write permission in the repo's workflows: creating the Release. Nothing is uploaded.
+    permissions:
+      contents: write
+    steps:
+      - name: gh release create
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          pre=""; [[ "$TAG" == *-* ]] && pre="--prerelease"
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes $pre --title "$TAG"

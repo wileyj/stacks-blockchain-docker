@@ -1,0 +1,22 @@
+# This repo's deployment defaults for mainnet, merged over the upstream network definition
+# (conf/upstream/mainnet-follower-conf.toml) by tools/sync-upstream-conf.sh into Config.toml.sample.
+# Values rendered from .env at start (BTC peer, auth_token, metrics port, observers, stacker) are
+# only defaults here.
+[node]
+working_dir = "/root/stacks-blockchain/data"
+rpc_bind = "0.0.0.0:20443"
+p2p_bind = "0.0.0.0:20444"
+prometheus_bind = "0.0.0.0:9153"
+## No bootstrap_node: on mainnet, stacks-core then uses its four default seeds (seed.mainnet.hiro.so and
+## cet, sgt, est.stacksnodes.org); setting it replaces all four (owner, 2026-12-22). Your own seeds go in
+## Config.overrides.toml
+
+[burnchain]
+chain = "bitcoin"
+peer_host = "bitcoin.mainnet.stacks.org"
+rpc_port = 8332
+peer_port = 8333
+
+[connection_options]
+auth_token = "1234"
+private_neighbors = false

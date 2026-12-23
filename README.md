@@ -3,99 +3,99 @@
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 [![Pull Requests Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat)](http://makeapullrequest.com)
 
-Run your own Stacks Blockchain node easily with just few commands.
+Runs a Stacks node (stacks-core) and the Stacks Blockchain API with Docker Compose. Optionally, it may also run:
 
-⚠️ **[docker compose version `2.2.2` or greater is required](./docs/docker.md)**
-⚠️ **On Ubuntu, you may need to run Docker commands with `sudo` unless your user is in the `docker` group**
+- _stacks-signer_ for stackers who sign blocks
+- _Caddy_ proxy to expose the API externally
+- monitoring with _Prometheus_ and _Grafana_
 
----
+You need **[Docker Compose 2.24.0 or newer](./docs/docker.md)**, and for mainnet **well over a terabyte**
+of disk, with room to grow as the chain grows ([requirements](./docs/requirements.md)). Starting from a
+snapshot will check your free space against the current snapshot's size first.
+
+You can run it two ways, and switch at any time. Both use the same settings file, `.env`:
+
+- **Docker Compose** on its own. Everything works this way.
+- **`sbd`**, an optional helper. It runs the same Compose commands, and adds setup questions, checks and a live dashboard.
 
 ## Quickstart
 
-```bash
-git clone https://github.com/stacks-network/stacks-blockchain-docker && cd stacks-blockchain-docker
-cp sample.env .env
-```
-
-### Sync from genesis (no signer)
+Clone the repo, then:
 
 ```bash
-./manage.sh -n mainnet -a start
+cp sample.env .env          # mainnet, stacks-core and API
+docker compose up -d        # syncs from scratch; see "Start from a snapshot" for the faster way
 ```
 
-### Sync from genesis (with signer)
+Or with `sbd`, which asks a few questions, writes `.env` and can download a snapshot for you:
 
 ```bash
-./manage.sh -n mainnet -a start -f signer
+./scripts/build-sbd.sh      # builds ./sbd (with Go, or with Docker if Go isn't installed)
+./sbd init
 ```
 
-### Seed chainstate from Hiro Archiver
+| | Docker Compose | `sbd` |
+|---|---|---|
+| Check the host | | `sbd doctor` |
+| Start | `docker compose up -d` | `sbd start` |
+| Status | `docker compose ps` | `sbd status`, or `sbd ui` for the dashboard |
+| Logs | `docker compose logs -f` | `sbd logs` |
+| Stop (stacks-core first) | `docker compose --profile '*' down` | `sbd stop` |
 
-Using data from the [Hiro Archiver](https://docs.hiro.so/hiro-archive) service, this script will download the latest files, extract them and restore the postgres data. \
-_**Note**: it can take a long time to process the data, and you'll need at a minimum roughly **1.5TB** of free space to download and process the chainstate archives_\
-_**Note**: for faster downloads, install [aria2](https://aria2.github.io/) on your system_
+**Choose the optional services** with `COMPOSE_PROFILES` in `.env`: add `signer` (it also needs
+`SIGNER_PRIVATE_KEY`), `proxy` or `monitoring` to `node,api`.
 
-Example aria2c install on a debian/ubuntu based system:
-```bash
-# 1. Install build dependencies
-sudo apt-get update
-sudo apt-get install -y build-essential autoconf automake autotools-dev autopoint \
-  libtool pkg-config gettext libssl-dev libc-ares-dev libxml2-dev \
-  zlib1g-dev libsqlite3-dev libssh2-1-dev
+**Use your own Bitcoin node** if you can (`BTC_HOST`, `BTC_P2P_PORT`). The default public one is shared by many nodes.
 
-# 2. Clone the source
-git clone https://github.com/aria2/aria2
-cd aria2
+## Start from a snapshot
 
-autopoint --force
-autoreconf -fi
+Syncing mainnet from scratch takes weeks. The `seed` job downloads a recent
+[Hiro Archive](https://docs.hiro.so/hiro-archive) snapshot instead, which takes a few hours.
 
-# 3. Configure without translations (avoids the po/ gettext build entirely)
-./configure --disable-nls --with-openssl
-
-# 4. Build and install
-make -j$(nproc)
-sudo make install
-
-# 5. Verify
-aria2c --version
-```
+With Docker Compose:
 
 ```bash
-sudo ./scripts/seed-chainstate.sh
-./manage.sh -n mainnet -a start
+docker compose --profile '*' down          # the stack must be stopped
+docker compose run --rm seed --dry-run     # shows the snapshot, its size, your free space and whether it fits
+docker compose run --rm seed               # asks first if there's data to replace
+docker compose up -d
 ```
 
-- [Requirements](./docs/requirements.md)
-- [Docker Setup](./docs/docker.md)
-- [Configuration](./docs/config.md)
-- [Upgrading](./docs/upgrade.md)
-- [Usage](./docs/usage.md)
-- [Common Issues](./docs/issues.md)
+With `sbd`, `sbd init` offers it during setup.
+Later, run `sbd stop && sbd seed && sbd start` (`sbd seed --dry-run` to check first).
 
----
+It checks there's room first, and the download resumes if it's interrupted. Old data is only replaced once the new data is ready.
+
+### On mainnet, one API index takes many hours to build
+
+Set `SEED_DEFER_INDEXES=nft_events_asset_identifier_index` to start the stack without waiting (`sbd init` does this for you); the index is then built in the background.
+
+More in [Usage](./docs/usage.md).
 
 ## Accessing the services
 
-_For networks other than `mocknet`, downloading the initial headers can take several minutes. \
-Until the headers are downloaded, the `/v2/info` endpoints won't return any data. \
-Use the command `./manage.sh -n <network> -a logs` to check the sync progress._
-
-**stacks-blockchain**:
+After a start, stacks-core first downloads Bitcoin headers before opening the HTTP port.
 
 ```bash
-curl -sL localhost:20443/v2/info | jq
+curl -sL localhost:20443/v2/info | jq     # stacks-core
+curl -sL localhost:3999/extended | jq     # the API
+curl -sL localhost/v2/info | jq           # through the proxy
 ```
 
-**stacks-blockchain-api**:
+- Only stacks-core's P2P port is open to other machines.
+- To share the API, add the `proxy` profile (HTTP on
+  port 80; HTTPS with `PROXY_TLS=1`).
 
-```bash
-curl -sL localhost:3999/v2/info | jq
-```
+See [Exposing services](./docs/usage.md#exposing-services).
 
-**proxy** _(optional argument)_:
+## Documentation
 
-```bash
-curl -sL localhost/v2/info | jq
-curl -sL localhost/ | jq
-```
+- [Requirements](./docs/requirements.md): hardware, disk, Bitcoin node
+- [Docker setup](./docs/docker.md)
+- [Configuration](./docs/config.md): `.env` and node settings
+- [Usage](./docs/usage.md): every task, with Compose and with `sbd`
+- [Upgrading](./docs/upgrade.md): new versions, and installs that used `manage.sh`
+- [Monitoring](./docs/monitoring.md)
+- [Common issues](./docs/issues.md)
+
+`manage.sh` has been removed. [Usage](./docs/usage.md#from-managesh) shows what replaces each of its commands.

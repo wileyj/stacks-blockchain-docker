@@ -1,7 +1,6 @@
 # generic ignores
 *.backup
 *.debug
-#*.json
 *.save
 crash.log
 *.retry
@@ -24,21 +23,29 @@ Session.vim
 .vscode/
 
 *.secret
-*.save
-node_modules/
-stacks-node-follower/Config.toml
-configurations/*/Config.toml
-configurations/*/Signer.toml
-configurations/private-testnet/*.toml
 
 conf/*/Config.toml
 conf/*/Signer.toml
-conf/*/Config-with-bitcoin-flag.toml
-conf/*/bitcoin.conf
-conf/private-testnet/*.toml
-conf/private-testnet/*.conf
 
 .env
 persistent-data/
-packer/vars.json
 exported-logs/
+# config job: per-user overrides and hand-edited configs moved aside
+conf/*/*.overrides.toml
+conf/*/*.legacy*
+
+# config job: rendered Prometheus config
+conf/monitoring/prometheus.yml
+# Your own dashboards and alert rules (each folder's README.md is tracked)
+conf/monitoring/grafana/dashboards-local/*
+!conf/monitoring/grafana/dashboards-local/README.md
+conf/monitoring/rules-local/*
+!conf/monitoring/rules-local/README.md
+conf/monitoring/grafana/provisioning/alerting/stacks.json
+conf/nginx/proxy.conf
+conf/proxy/Caddyfile
+## sbd built by scripts/build-sbd.sh
+/sbd
+
+# Working notes from the refactor: kept locally, not part of the repo
+/refactor/
