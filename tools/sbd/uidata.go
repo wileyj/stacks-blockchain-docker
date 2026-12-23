@@ -636,6 +636,33 @@ func padLeft(graph string, width int) string {
 	return graph
 }
 
+// typicalHigh is the 90th percentile of vals: a graph scaled to it isn't flattened by one outlier
+// (owner, 2026-12-23: one busy 2.5 minutes at 125% CPU pressed the other bars into the bottom steps).
+func typicalHigh(vals []float64) float64 {
+	if len(vals) == 0 {
+		return 0
+	}
+	s := slices.Clone(vals)
+	slices.Sort(s)
+	return s[int(math.Ceil(0.9*float64(len(s))))-1]
+}
+
+// sparklineTo draws the last width values scaled from 0 to top; a value above top is a full bar.
+func sparklineTo(vals []float64, width int, top float64) string {
+	if len(vals) > width {
+		vals = vals[len(vals)-width:]
+	}
+	var b strings.Builder
+	for _, v := range vals {
+		i := 0
+		if top > 0 {
+			i = min(int(v/top*float64(len(bars)-1)), len(bars)-1)
+		}
+		b.WriteRune(bars[max(i, 0)])
+	}
+	return b.String()
+}
+
 // sparkline0 is sparkline scaled from 0, so an empty bar always means none.
 func sparkline0(vals []float64, width int) string {
 	if len(vals) == 0 {

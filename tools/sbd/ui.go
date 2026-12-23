@@ -970,8 +970,14 @@ func (m *uiModel) hostLines() []string {
 	}
 	cpu := m.cpuHist.values()
 	if len(cpu) > 0 {
-		// The last hour in 24 bars of 2.5 min (the average of each), like the blocks graph below
-		l = append(l, fmt.Sprintf("cpu     %s %.0f%%", padLeft(sparkline0(meanBuckets(cpu, blockBucket), graphWidth), graphWidth), cpu[len(cpu)-1]))
+		// The last hour in 24 bars of 2.5 min (the average of each), like the blocks graph below, scaled
+		// to the typical high: a busier bar than that is full, and the hour's peak is named
+		buckets := meanBuckets(cpu, blockBucket)
+		top, line := typicalHigh(buckets), fmt.Sprintf("%.0f%%", cpu[len(cpu)-1])
+		if len(buckets) > 0 && slices.Max(buckets) > top {
+			line += fmt.Sprintf(" (peak %.0f%%)", slices.Max(buckets))
+		}
+		l = append(l, fmt.Sprintf("cpu     %s %s", padLeft(sparklineTo(buckets, graphWidth, top), graphWidth), line))
 	}
 	// Blocks per 2.5 min over the last hour (24 bars), and the last minute's rate
 	if tips := m.tipHist.values(); len(tips) > 12 {
